@@ -24,7 +24,7 @@ old. Deleting the integration deletes them.
 | This week energy, This week cost | kWh, $ | `start` (the Sunday), `end` (the latest day) |
 | Last week energy, Last week cost | kWh, $ | `start`, `end` |
 | Billing cycle energy, Billing cycle cost | kWh, $ | `start`, `end`, `days`, `days_elapsed`, `days_with_data` |
-| Projected cycle energy, Projected cycle cost | kWh, $ | the cycle's: the cycle so far ÷ the days elapsed × the cycle's days |
+| Projected cycle energy, Projected cycle cost | kWh, $ | the cycle so far ÷ its days with data × the cycle's days |
 | Meter reading | kWh | `read_at`: the meter's register at its latest on-demand read |
 | Data through (diagnostic) | timestamp | `first_day`, `days`, `days_to_read` |
 

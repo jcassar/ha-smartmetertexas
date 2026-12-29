@@ -79,7 +79,7 @@ card._data = {
   meter_reading: 34079.25, meter_read_at: new Date().toISOString(), pending_days: 3,
   this_week: { start: "2026-12-27", end: "2026-12-27", kwh: 24.5, cost: 3.68 },
   last_week: { start: "2026-12-20", end: "2026-12-26", kwh: 171.5, cost: 25.73 },
-  cycle: { start: "2026-12-05", end: "2027-01-04", days: 31, days_elapsed: 23, kwh: 563.5, cost: 84.53, projected_kwh: 759.5, projected_cost: 113.93 },
+  cycle: { start: "2026-12-05", end: "2027-01-04", days: 31, days_elapsed: 23, days_with_data: 23, kwh: 563.5, cost: 84.53, projected_kwh: 759.5, projected_cost: 113.93 },
   days, hours,
 };
 card._day = "2026-12-27";
@@ -87,6 +87,9 @@ card._render();
 const el = card._el;
 ok(el.head.innerHTML.includes("Lakeside") && el.head.innerHTML.includes("<svg"), "header: logo and the meter's name");
 ok(el.tiles.innerHTML.includes("Last week") && el.tiles.innerHTML.includes("$25.73") && el.tiles.innerHTML.includes("day 23 of 31"), "tiles");
+card._data.cycle = { ...card._data.cycle, days_with_data: 9 };
+card._render();
+ok(el.tiles.innerHTML.includes("9 of 23 days read"), "cycle still being read");
 ok(el.tiles.innerHTML.includes("Projected") && el.tiles.innerHTML.includes(">760 <small>"), "projection");
 ok((el.daily.innerHTML.match(/class="b/g) || []).length === 7, "7 days in the daily chart");
 ok(el.hourly.innerHTML.includes("Sunday, December 27") && (el.hourly.innerHTML.match(/class="b"/g) || []).length === 24, "the picked day's 24 hours");

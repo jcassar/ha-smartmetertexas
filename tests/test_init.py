@@ -76,7 +76,7 @@ async def test_setup_reads_days_and_imports_statistics(
     assert float(_state(hass, "last_week_energy").state) == 24.5 * 6  # the 20th was not read (7 days)
     assert float(_state(hass, "cycle_energy").state) == 24.5 * 7
     cycle = _state(hass, "projected_energy")
-    assert float(cycle.state) == round(24.5 * 7 / 23 * 31, 1)
+    assert float(cycle.state) == round(24.5 * 31, 1)  # the 7 days read set the pace
     assert cycle.attributes["start"] == "2026-12-05" and cycle.attributes["days"] == 31
     assert float(_state(hass, "meter_reading").state) == 34079.25
     through = _state(hass, "data_through")

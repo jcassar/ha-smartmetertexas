@@ -329,7 +329,11 @@ class SmartMeterTexasCard extends HTMLElement {
     el.tiles.innerHTML = [
       tile("Last week", lw.kwh, lw.cost, this._range(lw.start, lw.end)),
       tile("This week", tw.kwh, tw.cost, `${this._range(tw.start, tw.end)}${twDays && twDays < 7 ? ` · ${twDays} of 7 days` : ""}`, "", trend),
-      tile("Billing cycle", cy.kwh, cy.cost, `${this._range(cy.start, d.latest_day)} · day ${cy.days_elapsed ?? "?"} of ${cy.days ?? "?"}`),
+      tile("Billing cycle", cy.kwh, cy.cost, `${this._range(cy.start, d.latest_day)} · ${
+        cy.days_with_data != null && cy.days_with_data < cy.days_elapsed
+          ? `${cy.days_with_data} of ${cy.days_elapsed} days read`
+          : `day ${cy.days_elapsed ?? "?"} of ${cy.days ?? "?"}`
+      }`),
       tile("Projected", cy.projected_kwh, cy.projected_cost, `${this._range(cy.start, cy.end)} at this pace`, "proj"),
     ].join("");
   }

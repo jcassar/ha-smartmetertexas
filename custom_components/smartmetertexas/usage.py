@@ -282,8 +282,9 @@ class UsageHistory:
         cycle_days = (c_next - c_start).days
         with_data = sum(1 for d in daily if c_start <= d <= latest)
         days_in = (latest - c_start).days + 1
-        projected_kwh = round(c_kwh / days_in * cycle_days, 1) if days_in else None
-        projected_cost = round(c_cost / days_in * cycle_days, 2) if days_in and priced else None
+        # The days with data set the pace: days still being read, or never posted, would pull it down.
+        projected_kwh = round(c_kwh / with_data * cycle_days, 1) if with_data else None
+        projected_cost = round(c_cost / with_data * cycle_days, 2) if with_data and priced else None
         last_hour = max(self.hours)
         data_through = datetime.fromtimestamp(last_hour, timezone.utc) + HOUR
 

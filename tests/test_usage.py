@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
+from custom_components.smartmetertexas.const import SMT_TZ
 from custom_components.smartmetertexas.api import DayReads, Interval, parse_intervals
 from custom_components.smartmetertexas.usage import (
     UsageHistory,
@@ -90,6 +91,12 @@ def test_apply_summary_and_storage() -> None:
 
     unpriced = h.summary(1, False)
     assert unpriced["latest_day_cost"] is None and unpriced["cycle"]["projected_cost"] is None
+
+    gaps = UsageHistory.from_dict(h.as_dict())  # The first 10 days not read yet: the pace comes from the rest.
+    gaps.hours = {k: v for k, v in gaps.hours.items() if datetime.fromtimestamp(k, SMT_TZ).date() >= date(2026, 12, 11)}
+    gap_cycle = gaps.summary(1, True)["cycle"]
+    assert (gap_cycle["days_elapsed"], gap_cycle["days_with_data"]) == (27, 17)
+    assert gap_cycle["projected_kwh"] == round(24.5 * 31, 1)
 
     again = UsageHistory.from_dict(h.as_dict())
     assert again.summary(5, True)["cycle"] == cycle
