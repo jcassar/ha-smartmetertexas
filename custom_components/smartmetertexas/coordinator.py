@@ -1,0 +1,209 @@
+"""The coordinator: once an hour, asks Smart Meter Texas for the days it does not have yet (newest first, a few at a
+time, back to the history's length), updates the usage history and the long-term statistics, and reads the meter's
+latest on-demand read.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import MeterRead, SmtAuthError, SmtClient, SmtConnectionError, SmtError
+from .const import (
+    CONF_BACKFILL_DAYS,
+    CONF_BASE_CHARGE,
+    CONF_CYCLE_DAY,
+    CONF_ENERGY_RATE,
+    CONF_ESIID,
+    CONF_METER,
+    CONF_NAME,
+    DAYS_PER_UPDATE,
+    DEFAULT_BACKFILL_DAYS,
+    DEFAULT_BASE_CHARGE,
+    DEFAULT_CYCLE_DAY,
+    DEFAULT_ENERGY_RATE,
+    DOMAIN,
+    LOGGER,
+    ODR_MIN_SPACING,
+    ODR_POLL,
+    ODR_POLLS,
+    REQUEST_PAUSE,
+    SMT_TZ,
+    STORAGE_VERSION,
+    UPDATE_INTERVAL,
+)
+from .statistics import async_import_statistics
+from .usage import UsageHistory
+
+
+@dataclass
+class SmtData:
+    """What the coordinator read."""
+
+    summary: dict[str, Any] = field(default_factory=dict)
+    meter_read: MeterRead | None = None
+    updated: datetime | None = None
+    fetched_days: int = 0  # days read at the last update
+    pending_days: int = 0  # days still to read for the history
+
+
+@dataclass
+class SmtRuntime:
+    """What one config entry keeps."""
+
+    client: SmtClient
+    coordinator: SmtCoordinator
+
+
+type SmtConfigEntry = ConfigEntry[SmtRuntime]
+
+
+def storage_key(entry_id: str) -> str:
+    """The usage history's file in .storage."""
+    return f"{DOMAIN}.{entry_id}"
+
+
+class SmtCoordinator(DataUpdateCoordinator[SmtData]):
+    """Reads one meter's days and keeps its history."""
+
+    config_entry: SmtConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: SmtConfigEntry, client: SmtClient) -> None:
+        super().__init__(hass, LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL)
+        self.client = client
+        self.esiid: str = entry.data[CONF_ESIID]
+        self.meter_number: str = entry.data.get(CONF_METER, "")
+        self.site: str = entry.data.get(CONF_NAME) or entry.title
+        options = entry.options
+        self.rate = float(options.get(CONF_ENERGY_RATE, DEFAULT_ENERGY_RATE))
+        self.base_charge = float(options.get(CONF_BASE_CHARGE, DEFAULT_BASE_CHARGE))
+        self.cycle_day = int(options.get(CONF_CYCLE_DAY, DEFAULT_CYCLE_DAY))
+        self.backfill_days = int(options.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS))
+        self.store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
+        self.history = UsageHistory()
+        self.last_odr: datetime | None = None
+        self.reading_meter = False
+
+    @property
+    def priced(self) -> bool:
+        """Whether a rate or a base charge is set: costs are shown and imported only then."""
+        return bool(self.rate or self.base_charge)
+
+    async def async_load(self, *, reprice: bool = False) -> None:
+        """Loads the history, with the rate from the options (applied to the whole history with reprice)."""
+        self.history = UsageHistory.from_dict(await self.store.async_load())
+        changed = self.history.set_prices(self.rate, self.base_charge, reprice=reprice)
+        if changed is not None:
+            self._import(changed)
+            await self.store.async_save(self.history.as_dict())
+
+    def _import(self, start: datetime) -> None:
+        async_import_statistics(
+            self.hass,
+            self.history,
+            self.esiid,
+            self.site,
+            start,
+            priced=self.priced,
+            currency=self.hass.config.currency,
+        )
+
+    async def _async_update_data(self) -> SmtData:
+        now = dt_util.utcnow()
+        today = now.astimezone(SMT_TZ).date()
+        days = self.history.days_to_fetch(today, self.backfill_days, now, DAYS_PER_UPDATE)
+        changed: datetime | None = None
+        fetched = 0
+        error: SmtError | None = None
+        for i, day in enumerate(days):
+            if i:
+                await asyncio.sleep(REQUEST_PAUSE)
+            try:
+                reads = await self.client.async_day(self.esiid, day)
+            except SmtAuthError as err:
+                raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed") from err
+            except SmtError as err:
+                error = err
+                break
+            fetched += 1
+            if reads is None:
+                self.history.mark_empty(day, now, today)
+                continue
+            first = self.history.apply_day(reads, now)
+            if first is not None and (changed is None or first < changed):
+                changed = first
+        if error is not None and not fetched:
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="update_failed", translation_placeholders={"error": str(error)}
+            ) from error
+        if error is not None:
+            LOGGER.debug("Stopped after %s days: %s", fetched, error)
+        if fetched:
+            self.history.prune(today)
+            if changed is not None:
+                self._import(changed)
+            await self.store.async_save(self.history.as_dict())
+
+        meter_read = self.data.meter_read if self.data else None
+        try:
+            latest = await self.client.async_latest_read(self.esiid)
+            if latest.reading:
+                meter_read = latest
+        except SmtAuthError as err:
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed") from err
+        except SmtError as err:
+            LOGGER.debug("No latest meter read: %s", err)
+
+        pending = len(self.history.days_to_fetch(today, self.backfill_days, now, 10_000))
+        if pending and fetched and error is None:
+            LOGGER.debug("%s days read, %s still to read", fetched, pending)
+        return SmtData(
+            summary=self.history.summary(self.cycle_day, self.priced),
+            meter_read=meter_read,
+            updated=now,
+            fetched_days=fetched,
+            pending_days=pending,
+        )
+
+    async def async_request_meter_read(self) -> MeterRead:
+        """Asks the meter for a read now (at most one every 30 minutes; Smart Meter Texas allows 2 an hour, 24 a
+        day) and waits for it."""
+        now = dt_util.utcnow()
+        if self.reading_meter:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="read_in_progress")
+        if self.last_odr and now - self.last_odr < ODR_MIN_SPACING:
+            wait = ODR_MIN_SPACING - (now - self.last_odr)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="read_too_soon",
+                translation_placeholders={"minutes": str(max(1, round(wait / timedelta(minutes=1))))},
+            )
+        self.reading_meter = True
+        self.last_odr = now
+        try:
+            read = await self.client.async_request_read(self.esiid, self.meter_number, ODR_POLLS, ODR_POLL)
+        except SmtAuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="auth_failed") from err
+        except (SmtConnectionError, SmtError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="read_failed", translation_placeholders={"error": str(err)}
+            ) from err
+        finally:
+            self.reading_meter = False
+        if self.data is not None:
+            self.data.meter_read = read
+            self.async_update_listeners()
+        return read

@@ -1,0 +1,62 @@
+"""Constants for the Smart Meter Texas integration.
+
+Copyright (c) 2026 Cassar & Son Industries L.L.C.
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+
+from datetime import timedelta
+import logging
+from zoneinfo import ZoneInfo
+
+DOMAIN = "smartmetertexas"
+LOGGER = logging.getLogger(__package__)
+
+# Smart Meter Texas keeps its dates and times in Central time, whatever Home Assistant's own time zone is.
+SMT_TZ = ZoneInfo("America/Chicago")
+
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+
+# Entry data.
+CONF_ESIID = "esiid"
+CONF_METER = "meter_number"
+CONF_NAME = "name"  # the property's name, for example the town: the entry's title and the statistics' names
+
+# Options.
+CONF_ENERGY_RATE = "energy_rate"  # $ per kWh; 0 for no cost
+CONF_BASE_CHARGE = "base_charge"  # $ per month, spread over the days
+CONF_CYCLE_DAY = "cycle_day"  # the day of the month the billing cycle starts
+CONF_BACKFILL_DAYS = "backfill_days"  # how far back the history goes
+CONF_REPRICE = "reprice_history"  # not kept: apply a new rate to the history already imported
+
+DEFAULT_ENERGY_RATE = 0.0
+DEFAULT_BASE_CHARGE = 0.0
+DEFAULT_CYCLE_DAY = 1
+DEFAULT_BACKFILL_DAYS = 90
+MAX_BACKFILL_DAYS = 395  # Smart Meter Texas keeps 13 months
+
+# Readings: once an hour. Each reading asks for at most DAYS_PER_UPDATE days, newest first, so a long backfill takes a
+# few hours and stays gentle with Smart Meter Texas.
+UPDATE_INTERVAL = timedelta(hours=1)
+DAYS_PER_UPDATE = 15
+REQUEST_PAUSE = 1.0  # seconds between two days' requests
+RETRY_NO_DATA = timedelta(hours=2)  # a day not posted yet is asked again after this
+REFRESH_RECENT = timedelta(hours=6)  # the last few days are read again this often (estimates become actual reads)
+RECENT_DAYS = 3  # those last few days
+SETTLE_DAYS = 10  # a day with estimated or missing intervals is read again until this old
+
+# An on-demand meter read: Smart Meter Texas allows 2 an hour and 24 a day per meter. This keeps them 30 minutes apart.
+ODR_MIN_SPACING = timedelta(minutes=30)
+ODR_POLL = 15  # seconds between two checks of a pending read
+ODR_POLLS = 20
+
+TIMEOUT = timedelta(seconds=30)
+TOKEN_LIFETIME = timedelta(minutes=14)  # Smart Meter Texas' token lasts 15 minutes after the last request
+
+# The card's data.
+CARD_DAYS = 62  # daily totals sent to the card
+CARD_HOURLY_DAYS = 14  # days with their 24 hours sent to the card
+
+STORAGE_VERSION = 1
+
+# The card (frontend/smartmetertexas-card.js), loaded in every dashboard.
+CARD_URL = "/smartmetertexas/smartmetertexas-card.js"

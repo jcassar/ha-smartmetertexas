@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- The card on made-up data, outside Home Assistant, for the README's screenshot and quick looks:
+     python -m http.server 8798 (in the repository), then http://127.0.0.1:8798/tools/demo.html (?theme=dark)
+     Every number and name below is invented.
+     Copyright (c) 2026 Cassar & Son Industries L.L.C. SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smart Meter Texas card demo</title>
+<style>
+  :root { --primary-color: #03a9f4; --primary-text-color: #212121; --secondary-text-color: #727272; --divider-color: #e0e0e0;
+    --card-background-color: #fff; --secondary-background-color: #f5f5f5; --success-color: #43a047; --error-color: #db4437;
+    --info-color: #039be5; --warning-color: #ffa600; --disabled-color: #9e9e9e; --text-primary-color: #fff; }
+  body.dark { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --divider-color: #333; --card-background-color: #1c1c1c;
+    --secondary-background-color: #282828; background: #111; }
+  body { font-family: Roboto, "Segoe UI", sans-serif; background: #fafafa; margin: 0; padding: 24px; color: var(--primary-text-color); }
+  .wrap { max-width: 640px; margin: auto; }
+  ha-card { display: block; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"></div>
+<script>
+  if (!customElements.get("ha-card")) customElements.define("ha-card", class extends HTMLElement {});
+  const rate = 0.142;
+  const latest = new Date(2026, 11, 26);
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // A made-up small house: low at night, a morning bump, more in the evening; weekends a bit higher.
+  const hourKwh = (dayIndex, h) => {
+    const base = 0.2 + 0.0015 * dayIndex + 0.05 * Math.sin(dayIndex * 1.7);
+    const morning = h >= 6 && h <= 8 ? 0.35 : 0;
+    const evening = h >= 17 && h <= 22 ? 0.55 + 0.15 * Math.sin(dayIndex + h) : 0;
+    return Math.round((base + morning + evening) * 1000) / 1000;
+  };
+  const days = [];
+  const hours = {};
+  for (let back = 61; back >= 0; back -= 1) {
+    const d = new Date(latest);
+    d.setDate(d.getDate() - back);
+    const i = 61 - back;
+    const row = Array.from({ length: 24 }, (_, h) => [h, hourKwh(i, h), back === 0 && h >= 21]);
+    const kwh = Math.round(row.reduce((a, r) => a + r[1], 0) * 1000) / 1000;
+    days.push({ date: iso(d), kwh, cost: Math.round(kwh * rate * 100) / 100, surplus: 0, estimated: back === 0, complete: true });
+    if (back < 14) hours[iso(d)] = row;
+  }
+  const sum = (from, to) => days.filter((d) => d.date >= from && d.date <= to).reduce((a, d) => a + d.kwh, 0);
+  const tw = sum("2026-12-20", "2026-12-26");
+  const lw = sum("2026-12-13", "2026-12-19");
+  const cy = sum("2026-12-05", "2026-12-26");
+  const data = {
+    entry_id: "demo", title: "Lakeside", currency: "USD", priced: true, rate, available: true, updated: new Date().toISOString(),
+    pending_days: 0, meter_reading: 18452.3, meter_read_at: new Date(Date.now() - 3 * 3600000).toISOString(),
+    latest_day: "2026-12-26", data_through: "2026-12-27T06:00:00+00:00",
+    this_week: { start: "2026-12-20", end: "2026-12-26", kwh: tw, cost: tw * rate },
+    last_week: { start: "2026-12-13", end: "2026-12-19", kwh: lw, cost: lw * rate },
+    cycle: { start: "2026-12-05", end: "2027-01-04", days: 31, days_elapsed: 22, days_with_data: 22, kwh: cy, cost: cy * rate,
+      projected_kwh: Math.round((cy / 22) * 31 * 10) / 10, projected_cost: (cy / 22) * 31 * rate },
+    days, hours,
+  };
+  const params = new URLSearchParams(location.search);
+  if (params.get("theme") === "dark") document.body.classList.add("dark");
+  const hass = {
+    user: { is_admin: true }, locale: { language: "en" }, language: "en",
+    connection: { subscribeMessage: async (cb) => { cb(data); return () => {}; }, sendMessagePromise: async () => ({ entries: [{ entry_id: "demo", title: "Lakeside" }] }) },
+  };
+  const s = document.createElement("script");
+  s.src = `../custom_components/smartmetertexas/frontend/smartmetertexas-card.js?t=${Date.now()}`;
+  s.onload = () => {
+    const card = document.createElement("smartmetertexas-card");
+    card.setConfig({ days: Number(params.get("days") || 21) });
+    document.getElementById("wrap").append(card);
+    card.hass = hass;
+  };
+  document.head.append(s);
+</script>
+</body>
+</html>

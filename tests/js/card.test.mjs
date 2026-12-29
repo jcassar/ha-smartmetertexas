@@ -1,0 +1,139 @@
+// The card's logic, rendering and editor, in Node with a tiny stand-in for the browser.
+//
+// Copyright (c) 2026 Cassar & Son Industries L.L.C.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+const defs = {};
+class Node0 {
+  constructor() {
+    this.innerHTML = "";
+    this.textContent = "";
+    this.hidden = false;
+    this.style = {};
+    this.attrs = {};
+  }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener() {}
+  append() {}
+}
+globalThis.Element = Node0;
+globalThis.HTMLElement = class extends Node0 {
+  attachShadow() {
+    const nodes = {};
+    this.shadowRoot = { set innerHTML(v) {}, querySelector: (s) => (nodes[s] ||= new Node0()), addEventListener: (t, f) => (this._click = f) };
+    this._nodes = nodes;
+    return this.shadowRoot;
+  }
+  append() {}
+  dispatchEvent(e) { (this.events ||= []).push(e); }
+  get isConnected() { return false; }
+};
+globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o.detail; } };
+globalThis.customElements = { get: (n) => defs[n], define: (n, c) => (defs[n] = c) };
+globalThis.window = {};
+globalThis.document = { createElement: (t) => (defs[t] ? new defs[t]() : Object.assign(new Node0(), { tag: t })) };
+await import(new URL("../../custom_components/smartmetertexas/frontend/smartmetertexas-card.js", import.meta.url));
+const Card = defs["smartmetertexas-card"], Editor = defs["smartmetertexas-card-editor"];
+const { smtBars, smtNiceMax, smtHourLabel, smtDays, smtDate, SMT_LOGO_PATH } = globalThis.__smartmetertexas;
+let failed = 0;
+const ok = (c, m) => { if (!c) failed += 1; console.log(c ? "ok  " : "FAIL", m); };
+
+ok(Card.getConfigElement() instanceof Editor, "getConfigElement gives the editor");
+ok(window.customCards.some((c) => c.type === "smartmetertexas-card" && c.preview), "card picker entry with preview");
+ok(Card.getStubConfig().days === 14, "stub config");
+ok(SMT_LOGO_PATH.startsWith("M"), "logo path filled in by gen_logo");
+const icon = await window.customIcons.smartmetertexas.getIcon("logo");
+ok(icon.viewBox === "0 0 512 512" && (await window.customIcons.smartmetertexas.getIcon("x")) === undefined, "smartmetertexas:logo icon");
+
+ok(smtNiceMax(0) === 1 && smtNiceMax(0.87) === 1 && smtNiceMax(3.2) === 4 && smtNiceMax(23) === 25 && smtNiceMax(140) === 150, "nice axis tops");
+ok(smtHourLabel(0) === "12a" && smtHourLabel(6) === "6a" && smtHourLabel(12) === "12p" && smtHourLabel(18) === "6p", "hour labels");
+ok(smtDate("2026-12-27").getDate() === 27 && smtDate("") === null, "local dates");
+const svg = smtBars(
+  [
+    { key: "a", value: 2, label: "1", title: "<x>" },
+    { key: "b", value: null, label: "2" },
+    { key: "c", value: 4, estimated: true, label: "3" },
+  ],
+  { selected: "c", clickable: true },
+);
+ok(svg.includes('data-day="c"') && svg.includes("fill-opacity=\"0.45\"") && svg.includes("#8dc63f"), "bars: picked, estimated");
+ok(svg.includes("&lt;x&gt;") && !svg.includes("<x>"), "bar titles are escaped");
+ok((svg.match(/class="b/g) || []).length === 2, "no bar for a day without data");
+ok(smtBars([]) === "", "no chart for no data");
+ok(smtDays({ days: [1, 2, 3, 4] }, 2).join() === "3,4" && smtDays(null, 3).length === 0, "the last days");
+
+let threw = false;
+try { new Card().setConfig({ days: 3 }); } catch (e) { threw = true; }
+ok(threw, "days out of range refused");
+
+// Rendering.
+const card = new Card();
+card.setConfig({ days: 7 });
+ok(card._el.foot.textContent === "Loading…", "loading before the data");
+const days = [];
+for (let d = 1; d <= 27; d += 1) days.push({ date: `2026-12-${String(d).padStart(2, "0")}`, kwh: 24.5, cost: 3.68, estimated: d === 27, complete: true });
+const hours = { "2026-12-27": Array.from({ length: 24 }, (_, h) => [h, h > 16 && h < 22 ? 2 : 0.5, h === 20]), "2026-12-26": Array.from({ length: 24 }, (_, h) => [h, 1, false]) };
+card._hass = { locale: { language: "en-US" } };
+card._data = {
+  title: "Lakeside", currency: "USD", priced: true, available: true, latest_day: "2026-12-27", data_through: "2026-12-28T06:00:00+00:00",
+  meter_reading: 34079.25, meter_read_at: new Date().toISOString(), pending_days: 3,
+  this_week: { start: "2026-12-27", end: "2026-12-27", kwh: 24.5, cost: 3.68 },
+  last_week: { start: "2026-12-20", end: "2026-12-26", kwh: 171.5, cost: 25.73 },
+  cycle: { start: "2026-12-05", end: "2027-01-04", days: 31, days_elapsed: 23, kwh: 563.5, cost: 84.53, projected_kwh: 759.5, projected_cost: 113.93 },
+  days, hours,
+};
+card._day = "2026-12-27";
+card._render();
+const el = card._el;
+ok(el.head.innerHTML.includes("Lakeside") && el.head.innerHTML.includes("<svg"), "header: logo and the meter's name");
+ok(el.tiles.innerHTML.includes("Last week") && el.tiles.innerHTML.includes("$25.73") && el.tiles.innerHTML.includes("day 23 of 31"), "tiles");
+ok(el.tiles.innerHTML.includes("Projected") && el.tiles.innerHTML.includes(">760 <small>"), "projection");
+ok((el.daily.innerHTML.match(/class="b/g) || []).length === 7, "7 days in the daily chart");
+ok(el.hourly.innerHTML.includes("Sunday, December 27") && (el.hourly.innerHTML.match(/class="b"/g) || []).length === 24, "the picked day's 24 hours");
+ok(el.foot.textContent.includes("Meter 34,079 kWh") && el.foot.textContent.includes("3 days to go"), "footer");
+
+// Picking a day.
+card._click({ composedPath: () => [{ dataset: { day: "2026-12-26" } }].map((o) => Object.assign(new Node0(), o)) });
+ok(el.hourly.innerHTML.includes("December 26"), "a tap on a day shows its hours");
+
+// Without costs, without the summary.
+card.setConfig({ days: 7, show_cost: false, show_summary: false, title: "" });
+ok(!el.daily.innerHTML.includes("$") && el.tiles.hidden && el.head.hidden, "no costs, no tiles, no title");
+card._data.available = false;
+card._render();
+ok(!el.error.hidden && el.error.textContent.includes("may be old"), "stale data warned");
+card._data = { title: "x", latest_day: null, days: [], hours: {} };
+card._render();
+ok(el.daily.innerHTML.includes("No usage yet"), "no usage yet");
+
+// Subscribing.
+const sub = new Card();
+sub.setConfig({ entry: "abc" });
+let sent;
+sub._hass = { connection: { subscribeMessage: async (cb, msg) => { sent = msg; cb(card._data); return () => {}; } } };
+await sub._subscribe();
+ok(sent.type === "smartmetertexas/subscribe" && sent.entry === "abc", "subscribes to the named meter");
+const bad = new Card();
+bad.setConfig({});
+bad._hass = { connection: { subscribeMessage: async () => { throw { code: "not_found" }; } } };
+await bad._subscribe();
+ok(bad._el.error.textContent.includes("add the Smart Meter Texas Energy integration"), "not set up message");
+
+// The editor.
+const ed = new Editor();
+ed.hass = { connection: { sendMessagePromise: async () => ({ entries: [{ entry_id: "1", title: "A" }, { entry_id: "2", title: "B" }] }) } };
+await new Promise((r) => setTimeout(r, 0));
+ed.setConfig({ type: "custom:smartmetertexas-card" });
+ok(ed._form.schema[0].name === "entry", "meter picker with two meters");
+ok(ed._form.data.days === 14 && ed._form.data.show_cost === true, "editor defaults");
+ed._changed({ entry: "2", title: "", days: 30, show_cost: false, show_daily: true });
+const cfg = ed.events.at(-1).detail.config;
+ok(cfg.entry === "2" && cfg.days === 30 && cfg.show_cost === false && !("show_daily" in cfg) && !("title" in cfg), "editor keeps the YAML short");
+const ed1 = new Editor();
+ed1.hass = { connection: { sendMessagePromise: async () => ({ entries: [] }) } };
+await new Promise((r) => setTimeout(r, 0));
+ed1.setConfig({});
+ok(ed1._alert.textContent.includes("No meter is set up"), "editor: no meter");
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

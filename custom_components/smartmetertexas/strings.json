@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Smart Meter Texas",
+        "description": "Sign in with your Smart Meter Texas account (www.smartmetertexas.com), the one that shows your meter's usage. Your retail electric provider's account does not work here.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "Your Smart Meter Texas user name.",
+          "password": "Kept in Home Assistant, sent only to Smart Meter Texas."
+        }
+      },
+      "meter": {
+        "title": "The meter and its rate",
+        "description": "{meter}\n\nName the property (a town, or Home): it names the device, the sensors and the Energy dashboard's statistics. The rate gives the cost; leave it at 0 for none.",
+        "data": {
+          "esiid": "Meter",
+          "name": "Property name",
+          "energy_rate": "Energy rate",
+          "base_charge": "Base charge",
+          "cycle_day": "Billing cycle starts on day",
+          "backfill_days": "History to read"
+        },
+        "data_description": {
+          "name": "For example the town the property is in.",
+          "energy_rate": "Your all-in price per kWh, from your bill or your provider's weekly report (cost ÷ kWh). 0 for no cost.",
+          "base_charge": "A fixed monthly charge, spread over the days. 0 for none.",
+          "cycle_day": "The day of the month your meter is read for the bill (on your bill: the service period's first day).",
+          "backfill_days": "How many days back to read at first, up to 395 (13 months). A long history is read over a few hours."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Smart Meter Texas refused the password of {username} for {name}. Enter the current one.",
+        "data": {
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the name or the account",
+        "description": "The meter stays the same; the account must still have it.",
+        "data": {
+          "name": "Property name",
+          "username": "User name",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Smart Meter Texas refused the user name or password.",
+      "rate_limited": "Smart Meter Texas is refusing sign-ins for now (too many tries). Wait an hour and try again.",
+      "cannot_connect": "Smart Meter Texas could not be reached.",
+      "unexpected_answer": "Smart Meter Texas answered in a way this integration does not know. Its website may have changed.",
+      "no_meters": "This account has no meter. Add yours on www.smartmetertexas.com first (it needs the ESI ID and meter number from your bill).",
+      "name_required": "Enter a name for the property.",
+      "unknown_meter": "Pick one of the meters.",
+      "unknown": "Unexpected error. The log has the details."
+    },
+    "abort": {
+      "already_configured": "Every meter of this account is set up already.",
+      "meter_gone": "This account no longer has the meter.",
+      "reauth_successful": "Signed in again.",
+      "reconfigure_successful": "Saved."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Rate and billing cycle",
+        "data": {
+          "energy_rate": "Energy rate",
+          "base_charge": "Base charge",
+          "cycle_day": "Billing cycle starts on day",
+          "backfill_days": "History to keep reading",
+          "reprice_history": "Apply the rate to the whole history"
+        },
+        "data_description": {
+          "energy_rate": "Your all-in price per kWh. 0 for no cost.",
+          "base_charge": "A fixed monthly charge, spread over the days. 0 for none.",
+          "cycle_day": "The day of the month your meter is read for the bill.",
+          "backfill_days": "Up to 395 days (13 months). More days are read over the next hours.",
+          "reprice_history": "Off: a new rate counts from the days read from now on, as a new contract would. On: every day already read is priced again, and the cost statistics are rewritten."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "read_meter": { "name": "Read the meter now" }
+    },
+    "sensor": {
+      "latest_day_energy": { "name": "Latest day energy" },
+      "latest_day_cost": { "name": "Latest day cost" },
+      "this_week_energy": { "name": "This week energy" },
+      "this_week_cost": { "name": "This week cost" },
+      "last_week_energy": { "name": "Last week energy" },
+      "last_week_cost": { "name": "Last week cost" },
+      "cycle_energy": { "name": "Billing cycle energy" },
+      "cycle_cost": { "name": "Billing cycle cost" },
+      "projected_energy": { "name": "Projected cycle energy" },
+      "projected_cost": { "name": "Projected cycle cost" },
+      "meter_reading": { "name": "Meter reading" },
+      "data_through": { "name": "Data through" }
+    }
+  },
+  "exceptions": {
+    "auth_failed": { "message": "Smart Meter Texas refused the user name or password. Sign in again from the integration's page." },
+    "cannot_connect": { "message": "Smart Meter Texas could not be reached: {error}" },
+    "update_failed": { "message": "Smart Meter Texas could not be read: {error}" },
+    "read_failed": { "message": "The meter could not be read: {error}" },
+    "read_in_progress": { "message": "A meter read is already in progress." },
+    "read_too_soon": { "message": "The meter was read less than 30 minutes ago (Smart Meter Texas allows 2 reads an hour). Try again in {minutes} minutes." }
+  }
+}

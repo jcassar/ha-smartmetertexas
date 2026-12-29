@@ -1,0 +1,22 @@
+{
+  "domain": "smartmetertexas",
+  "name": "Smart Meter Texas Energy",
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "websocket_api"
+  ],
+  "codeowners": [
+    "@jcassar"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
+  "documentation": "https://github.com/jcassar/ha-smartmetertexas",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/jcassar/ha-smartmetertexas/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

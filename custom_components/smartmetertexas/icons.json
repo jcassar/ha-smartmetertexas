@@ -1,0 +1,21 @@
+{
+  "entity": {
+    "button": {
+      "read_meter": { "default": "mdi:meter-electric-outline" }
+    },
+    "sensor": {
+      "latest_day_energy": { "default": "mdi:lightning-bolt" },
+      "latest_day_cost": { "default": "mdi:cash" },
+      "this_week_energy": { "default": "mdi:calendar-week" },
+      "this_week_cost": { "default": "mdi:cash" },
+      "last_week_energy": { "default": "mdi:calendar-week-begin" },
+      "last_week_cost": { "default": "mdi:cash" },
+      "cycle_energy": { "default": "mdi:calendar-month" },
+      "cycle_cost": { "default": "mdi:cash-multiple" },
+      "projected_energy": { "default": "mdi:chart-line" },
+      "projected_cost": { "default": "mdi:cash-clock" },
+      "meter_reading": { "default": "mdi:meter-electric" },
+      "data_through": { "default": "mdi:clock-check-outline" }
+    }
+  }
+}
