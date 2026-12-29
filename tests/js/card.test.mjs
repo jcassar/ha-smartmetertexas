@@ -90,6 +90,19 @@ ok(el.tiles.innerHTML.includes("Last week") && el.tiles.innerHTML.includes("$25.
 card._data.cycle = { ...card._data.cycle, days_with_data: 9 };
 card._render();
 ok(el.tiles.innerHTML.includes("9 of 23 days read"), "cycle still being read");
+card._data.cycle = {
+  ...card._data.cycle,
+  projected_credit_or_fee: -11,
+  kwh_to_credit: 38.5,
+  breakdown: { energy_charge: 50.1, base_charge: 0, delivery_charges: 30.2, credit_or_fee: 0, taxes_and_fees: 8.03, total: 88.33 },
+};
+card._data.average_price = 0.1234;
+card._render();
+ok(el.tiles.innerHTML.includes("This cycle: Energy $50.10 · Delivery $30.20 · Taxes and fees $8.03 · credit in 38.5 kWh"), "bill line");
+ok(el.tiles.innerHTML.includes("with $11.00 credit · 12.3¢/kWh"), "projection: credit and average price");
+card._data.cycle = { ...card._data.cycle, projected_credit_or_fee: 9.95, kwh_to_credit: null, breakdown: { ...card._data.cycle.breakdown, credit_or_fee: 9.95 } };
+card._render();
+ok(el.tiles.innerHTML.includes("with $9.95 minimum fee") && el.tiles.innerHTML.includes("Minimum fee $9.95"), "minimum fee");
 ok(el.tiles.innerHTML.includes("Projected") && el.tiles.innerHTML.includes(">760 <small>"), "projection");
 ok((el.daily.innerHTML.match(/class="b/g) || []).length === 7, "7 days in the daily chart");
 ok(el.hourly.innerHTML.includes("Sunday, December 27") && (el.hourly.innerHTML.match(/class="b"/g) || []).length === 24, "the picked day's 24 hours");

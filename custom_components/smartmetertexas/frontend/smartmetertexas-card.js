@@ -8,7 +8,7 @@
  *   show_summary: true    # optional: the weeks, the cycle and the projection
  *   show_daily: true      # optional: the daily chart
  *   show_hourly: true     # optional: the hours of the day picked in the daily chart
- *   show_cost: true       # optional: the costs (when the integration has a rate)
+ *   show_cost: true       # optional: the costs (when the integration has prices)
  *
  * Everything can be set in the card's visual editor (smartmetertexas-card-editor, below); YAML works as well.
  *
@@ -210,6 +210,7 @@ class SmartMeterTexasCard extends HTMLElement {
         .tile .v small { font-size: 0.8rem; font-weight: 400; color: var(--secondary-text-color); }
         .tile .c { font-size: 0.95rem; color: var(--primary-text-color); }
         .tile .s { font-size: 0.75rem; color: var(--secondary-text-color); margin-top: 2px; }
+        .bill { grid-column: 1 / -1; font-size: 0.75rem; color: var(--secondary-text-color); }
         .tile.proj { border-style: dashed; }
         .up { color: var(--warning-color, #ffa600); }
         .down { color: var(--success-color, #43a047); }
@@ -334,8 +335,34 @@ class SmartMeterTexasCard extends HTMLElement {
           ? `${cy.days_with_data} of ${cy.days_elapsed} days read`
           : `day ${cy.days_elapsed ?? "?"} of ${cy.days ?? "?"}`
       }`),
-      tile("Projected", cy.projected_kwh, cy.projected_cost, `${this._range(cy.start, cy.end)} at this pace`, "proj"),
+      tile("Projected", cy.projected_kwh, cy.projected_cost, this._projectedNote(cy, d), "proj"),
+      this._billLine(cy),
     ].join("");
+  }
+
+  // The projection's caption: the range, then the credit or fee it counts and the average price, when priced.
+  _projectedNote(cy, d) {
+    const parts = [`${this._range(cy.start, cy.end)} at this pace`];
+    const adj = cy.projected_credit_or_fee;
+    if (this._money(adj) && adj) parts.push(adj < 0 ? `with ${this._money(-adj)} credit` : `with ${this._money(adj)} minimum fee`);
+    if (this._money(d.average_price) && d.average_price) parts.push(`${(d.average_price * 100).toFixed(1)}¢/kWh`);
+    return parts.join(" · ");
+  }
+
+  // The cycle so far as the bill will list it, and how far the credit is.
+  _billLine(cy) {
+    const b = cy.breakdown;
+    if (!b || !this._money(b.total)) return "";
+    const items = [
+      ["Energy", b.energy_charge],
+      ["Base", b.base_charge],
+      ["Delivery", b.delivery_charges],
+      [b.credit_or_fee < 0 ? "Credit" : "Minimum fee", b.credit_or_fee],
+      ["Taxes and fees", b.taxes_and_fees],
+    ].filter(([, v]) => v);
+    let text = items.map(([l, v]) => `${l} ${this._money(v)}`).join(" · ");
+    if (cy.kwh_to_credit) text += ` · credit in ${this._kwh(cy.kwh_to_credit)} kWh`;
+    return text ? `<div class="bill">${smtEsc(`This cycle: ${text}`)}</div>` : "";
   }
 
   _renderDaily() {
@@ -427,7 +454,7 @@ const SMT_LABELS = {
 };
 const SMT_HELPERS = {
   title: "Empty for the meter's name.",
-  show_cost: "When the integration has a rate.",
+  show_cost: "When the integration has prices.",
 };
 
 /** The card's visual editor: Home Assistant's ha-form. */

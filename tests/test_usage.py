@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from custom_components.smartmetertexas.const import SMT_TZ
+from custom_components.smartmetertexas.tariff import Tariff
 from custom_components.smartmetertexas.api import DayReads, Interval, parse_intervals
 from custom_components.smartmetertexas.usage import (
     UsageHistory,
@@ -67,7 +68,7 @@ def test_days_to_fetch() -> None:
 
 def test_apply_summary_and_storage() -> None:
     h = UsageHistory()
-    h.set_prices(0.15, 31.0, reprice=False)
+    h.set_tariff(Tariff(energy_rate=0.15, base_charge=31.0), 1, reprice=False)
     for d in range(1, 28):
         first = h.apply_day(day_reads(date(2026, 12, d)), NOW)
     assert first == datetime(2026, 12, 27, 6, tzinfo=timezone.utc)
@@ -113,8 +114,8 @@ def test_surplus_reprice_and_prune() -> None:
     h.apply_day(reads, NOW)
     assert h.has_surplus
     assert h.daily()[day].cost == 0
-    assert h.set_prices(0.2, 0, reprice=False) is None
-    assert h.set_prices(0.2, 0, reprice=True) == datetime(2026, 12, 27, 6, tzinfo=timezone.utc)
+    assert h.set_tariff(Tariff(energy_rate=0.2), 1, reprice=False) is None
+    assert h.set_tariff(Tariff(energy_rate=0.2), 1, reprice=True) == datetime(2026, 12, 27, 6, tzinfo=timezone.utc)
     assert round(h.daily()[day].cost, 2) == 4.9
     before, after = h.series_from(datetime(2026, 12, 27, 12, tzinfo=timezone.utc))
     assert len(after) == 18 and round(before.kwh, 2) == 3.0  # midnight to 6 AM CST: 6 hours of 0.5 kWh

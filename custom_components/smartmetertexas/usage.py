@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from .api import DayReads, Interval
+from .tariff import Tariff
 from .const import (
     CARD_DAYS,
     CARD_HOURLY_DAYS,
@@ -86,8 +87,11 @@ class UsageHistory:
         self.hours: dict[int, Hour] = {}  # hour start (UTC timestamp) -> Hour
         self.days: dict[str, dict[str, Any]] = {}  # ISO day -> {fetched, reads, estimated, empty}
         self.pruned = Hour()  # the sums of the hours pruned away, so the statistics' running sums stay right
-        self.rate = 0.0
-        self.base_charge = 0.0
+        self.tariff = Tariff()
+        self.cycle_day = 1
+        # Each settled billing cycle's credit or minimum fee (with taxes), on the last hour of its last day:
+        # cycle start (ISO) -> {"end": ISO last day, "hour": UTC timestamp, "kwh": the cycle's kWh, "amount": $}
+        self.adjustments: dict[str, dict[str, Any]] = {}
 
     # Storage.
 
@@ -98,8 +102,9 @@ class UsageHistory:
                       for k, h in sorted(self.hours.items())},
             "days": self.days,
             "pruned": [self.pruned.kwh, self.pruned.surplus, self.pruned.cost],
-            "rate": self.rate,
-            "base_charge": self.base_charge,
+            "tariff": self.tariff.as_dict(),
+            "cycle_day": self.cycle_day,
+            "adjustments": self.adjustments,
         }
 
     @classmethod
@@ -117,9 +122,25 @@ class UsageHistory:
         history.days = {k: v for k, v in (raw.get("days") or {}).items() if isinstance(v, dict)}
         pruned = (list(raw.get("pruned") or []) + [0, 0, 0])[:3]
         history.pruned = Hour(float(pruned[0]), float(pruned[1]), float(pruned[2]))
-        history.rate = float(raw.get("rate") or 0)
-        history.base_charge = float(raw.get("base_charge") or 0)
+        if isinstance(raw.get("tariff"), dict):
+            history.tariff = Tariff.from_dict(raw["tariff"])
+        else:  # 0.1: a rate and a base charge
+            history.tariff = Tariff(energy_rate=float(raw.get("rate") or 0), base_charge=float(raw.get("base_charge") or 0))
+        history.cycle_day = int(raw.get("cycle_day") or 1)
+        for key, value in (raw.get("adjustments") or {}).items():
+            try:
+                history.adjustments[str(key)] = {
+                    "end": str(value["end"]), "hour": int(value["hour"]), "kwh": float(value["kwh"]),
+                    "amount": float(value["amount"]),
+                }
+            except (KeyError, TypeError, ValueError):
+                continue
         return history
+
+    @property
+    def rate(self) -> float:
+        """The energy rate per kWh (outside off-peak hours)."""
+        return self.tariff.energy_rate
 
     # Reading days in.
 
@@ -190,19 +211,26 @@ class UsageHistory:
         return datetime.fromtimestamp(min(changed), timezone.utc) if changed else None
 
     def _price(self, day: date, hours: dict[int, Hour]) -> None:
-        """Each hour's cost: kWh x the rate; the day's share of the monthly base charge goes on its first hour."""
-        for h in hours.values():
-            h.cost = h.kwh * self.rate
-        if self.base_charge and hours:
-            first = min(hours)
-            hours[first].cost += self.base_charge / calendar.monthrange(day.year, day.month)[1]
+        """Each hour's cost with taxes: its kWh at the hour's energy rate (off-peak or not) plus delivery; the day's
+        share of the monthly charges goes on its first hour."""
+        t = self.tariff
+        for k, h in hours.items():
+            energy, delivery = t.hour_charges(h.kwh, datetime.fromtimestamp(k, SMT_TZ))
+            h.cost = (energy + delivery) * t.tax_factor
+        if hours:
+            base, delivery = t.daily_charges(day)
+            hours[min(hours)].cost += (base + delivery) * t.tax_factor
 
-    def set_prices(self, rate: float, base_charge: float, *, reprice: bool) -> datetime | None:
-        """A new rate for the days read from now on; with reprice, for the whole history too. The first hour whose
-        cost changed, or None."""
-        self.rate, self.base_charge = float(rate), float(base_charge)
+    def set_tariff(self, tariff: Tariff, cycle_day: int, *, reprice: bool) -> datetime | None:
+        """A new plan for the days read from now on; with reprice, for the whole history too (and every cycle's
+        credit or fee again). The first hour whose cost changed, or None."""
+        if cycle_day != self.cycle_day:
+            # Settled cycles keep their dates; new ones that would overlap them are not settled.
+            self.cycle_day = cycle_day
+        self.tariff = tariff
         if not reprice or not self.hours:
             return None
+        self.adjustments.clear()
         by_day: dict[date, dict[int, Hour]] = {}
         for k, h in self.hours.items():
             by_day.setdefault(local_day(datetime.fromtimestamp(k, timezone.utc)), {})[k] = h
@@ -218,6 +246,8 @@ class UsageHistory:
             self.pruned.kwh += h.kwh
             self.pruned.surplus += h.surplus
             self.pruned.cost += h.cost
+        for key in [key for key, a in self.adjustments.items() if a["hour"] < cutoff]:
+            self.pruned.cost += self.adjustments.pop(key)["amount"]
         oldest = (today - timedelta(days=MAX_BACKFILL_DAYS + 10)).isoformat()
         for k in [k for k in self.days if k < oldest]:
             del self.days[k]
@@ -229,8 +259,11 @@ class UsageHistory:
         cut = start.timestamp()
         before = Hour(self.pruned.kwh, self.pruned.surplus, self.pruned.cost)
         after: list[tuple[datetime, Hour]] = []
+        extra = self._adjustment_by_hour()
         for k in sorted(self.hours):
             h = self.hours[k]
+            if k in extra:
+                h = Hour(h.kwh, h.surplus, h.cost + extra[k], h.estimated, h.reads)
             if k < cut:
                 before.kwh += h.kwh
                 before.surplus += h.surplus
@@ -246,17 +279,82 @@ class UsageHistory:
 
     # What the sensors and the card show.
 
-    def daily(self) -> dict[date, Hour]:
-        """Each day's totals."""
+    def _adjustment_by_hour(self) -> dict[int, float]:
+        out: dict[int, float] = {}
+        for a in self.adjustments.values():
+            if a["amount"]:
+                out[a["hour"]] = out.get(a["hour"], 0.0) + a["amount"]
+        return out
+
+    def daily(self, *, adjusted: bool = True) -> dict[date, Hour]:
+        """Each day's totals; with adjusted, a settled cycle's credit or fee in its last day's cost."""
         out: dict[date, Hour] = {}
+        extra = self._adjustment_by_hour() if adjusted else {}
         for k, h in self.hours.items():
             d = out.setdefault(local_day(datetime.fromtimestamp(k, timezone.utc)), Hour())
             d.kwh += h.kwh
             d.surplus += h.surplus
-            d.cost += h.cost
+            d.cost += h.cost + extra.get(k, 0.0)
             d.estimated += h.estimated
             d.reads += h.reads
         return out
+
+    def settle_cycles(self, today: date) -> datetime | None:
+        """Works out the credit or minimum fee of every billing cycle that has all its days, on the last hour of its
+        last day. A settled cycle is worked out again while its days may still change (SETTLE_DAYS); a cycle that
+        overlaps one settled with another cycle day is left alone. The first hour whose cost changed, or None."""
+        t = self.tariff
+        daily = self.daily(adjusted=False)
+        if not daily:
+            return None
+        first, latest = min(daily), max(daily)
+        changed: list[int] = []
+        start, nxt = cycle_bounds(latest, self.cycle_day)
+        while nxt > first:
+            last = nxt - timedelta(days=1)
+            key = start.isoformat()
+            settled = self.adjustments.get(key)
+            complete = last <= latest and all(start + timedelta(days=i) in daily for i in range((nxt - start).days))
+            overlaps = any(
+                k != key and k <= last.isoformat() and a["end"] >= key for k, a in self.adjustments.items()
+            )
+            if complete and not overlaps and (settled is None or (today - last).days <= SETTLE_DAYS):
+                kwh = round(sum(daily[start + timedelta(days=i)].kwh for i in range((nxt - start).days)), 3)
+                amount = round(t.usage_adjustment(kwh) * t.tax_factor, 4)
+                hour = max(k for k in self.hours if local_day(datetime.fromtimestamp(k, timezone.utc)) == last)
+                entry = {"end": last.isoformat(), "hour": hour, "kwh": kwh, "amount": amount}
+                if settled != entry:
+                    self.adjustments[key] = entry
+                    if amount or (settled and settled["amount"]):
+                        changed.append(min(hour, settled["hour"]) if settled else hour)
+            start, nxt = cycle_bounds(start - timedelta(days=1), self.cycle_day)
+        return datetime.fromtimestamp(min(changed), timezone.utc) if changed else None
+
+    def breakdown(self, first: date, last: date, adjustment: float) -> dict[str, float]:
+        """The days' charges as a bill lists them, at the plan's current prices: energy, delivery per kWh, the
+        monthly charges' shares for the days with data, the credit or fee (before taxes), taxes and the total."""
+        t = self.tariff
+        lo, hi = local_day_bounds(first)[0].timestamp(), local_day_bounds(last)[1].timestamp()
+        energy = delivery = 0.0
+        days: set[date] = set()
+        for k, h in self.hours.items():
+            if lo <= k < hi:
+                moment = datetime.fromtimestamp(k, SMT_TZ)
+                e, d = t.hour_charges(h.kwh, moment)
+                energy, delivery = energy + e, delivery + d
+                days.add(moment.date())
+        base = sum(t.daily_charges(d)[0] for d in days)
+        fixed = sum(t.daily_charges(d)[1] for d in days)
+        before_tax = energy + delivery + base + fixed + adjustment
+        taxes = before_tax * t.tax_percent / 100
+        return {
+            "energy_charge": round(energy, 2),
+            "base_charge": round(base, 2),
+            "delivery_charges": round(delivery + fixed, 2),
+            "credit_or_fee": round(adjustment, 2),
+            "taxes_and_fees": round(taxes, 2),
+            "total": round(before_tax + taxes, 2),
+        }
 
     def summary(self, cycle_day: int, priced: bool) -> dict[str, Any]:
         """The latest day, this week and last week, the billing cycle and its projection, and the card's days and
@@ -264,10 +362,12 @@ class UsageHistory:
         daily = self.daily()
         if not daily:
             return {"latest_day": None, "days": [], "hours": {}, "priced": priced}
+        base_daily = self.daily(adjusted=False)
         latest = max(daily)
+        plan = self.tariff
 
-        def total(first: date, last: date) -> tuple[float, float]:
-            days = [daily[d] for d in daily if first <= d <= last]
+        def total(first: date, last: date, source: dict[date, Hour] = daily) -> tuple[float, float]:
+            days = [source[d] for d in source if first <= d <= last]
             return round(sum(d.kwh for d in days), 3), round(sum(d.cost for d in days), 2)
 
         def cost(value: float) -> float | None:
@@ -278,13 +378,29 @@ class UsageHistory:
         tw_kwh, tw_cost = total(this_week, latest)
         lw_kwh, lw_cost = total(last_week, this_week - timedelta(days=1))
         c_start, c_next = cycle_bounds(latest, cycle_day)
-        c_kwh, c_cost = total(c_start, latest)
+        c_kwh, c_base = total(c_start, latest, base_daily)
         cycle_days = (c_next - c_start).days
         with_data = sum(1 for d in daily if c_start <= d <= latest)
         days_in = (latest - c_start).days + 1
-        # The days with data set the pace: days still being read, or never posted, would pull it down.
+        settled = self.adjustments.get(c_start.isoformat())
+        c_cost = c_base + (settled["amount"] if settled else 0.0)
+        # The days with data set the pace: days still being read, or never posted, would pull it down. The credit
+        # or the minimum fee follows the projected kWh.
         projected_kwh = round(c_kwh / with_data * cycle_days, 1) if with_data else None
-        projected_cost = round(c_cost / with_data * cycle_days, 2) if with_data and priced else None
+        projected_adj = plan.usage_adjustment(projected_kwh or 0) * plan.tax_factor
+        projected_cost = (
+            round(c_base / with_data * cycle_days + projected_adj, 2) if with_data and priced else None
+        )
+        average_price = (
+            round(projected_cost / projected_kwh, 4) if projected_cost is not None and projected_kwh else None
+        )
+        p_start = cycle_bounds(c_start - timedelta(days=1), self.cycle_day)[0]
+        p_last = c_start - timedelta(days=1)
+        p_kwh, p_base = total(p_start, p_last, base_daily)
+        p_with = sum(1 for d in daily if p_start <= d <= p_last)
+        p_settled = self.adjustments.get(p_start.isoformat())
+        p_adj = p_settled["amount"] if p_settled else 0.0
+        tax = plan.tax_factor or 1
         last_hour = max(self.hours)
         data_through = datetime.fromtimestamp(last_hour, timezone.utc) + HOUR
 
@@ -338,7 +454,25 @@ class UsageHistory:
                 "cost": cost(c_cost),
                 "projected_kwh": projected_kwh,
                 "projected_cost": projected_cost,
+                "projected_credit_or_fee": round(projected_adj, 2) if priced and with_data else None,
+                "kwh_to_credit": (
+                    round(max(plan.credit_kwh - c_kwh, 0), 1) if plan.credit and priced else None
+                ),
+                "breakdown": self.breakdown(c_start, latest, (settled["amount"] / tax) if settled else 0.0)
+                if priced else None,
             },
+            "last_cycle": {
+                "start": p_start.isoformat(),
+                "end": p_last.isoformat(),
+                "days": (c_start - p_start).days,
+                "days_with_data": p_with,
+                "complete": p_with == (c_start - p_start).days,
+                "kwh": p_kwh if p_with else None,
+                "cost": cost(p_base + p_adj) if p_with else None,
+                "breakdown": self.breakdown(p_start, p_last, p_adj / tax) if priced and p_with else None,
+            },
+            "average_price": average_price,
+            "offpeak": plan.has_offpeak,
             "first_day": min(daily).isoformat(),
             "history_days": len(daily),
             "days": card_days,

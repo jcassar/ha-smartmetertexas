@@ -14,22 +14,77 @@
         }
       },
       "meter": {
-        "title": "The meter and its rate",
-        "description": "{meter}\n\nName the property (a town, or Home): it names the device, the sensors and the Energy dashboard's statistics. The rate gives the cost; leave it at 0 for none.",
+        "title": "The meter and its plan",
+        "description": "{meter}\n\nName the property (a town, or Home): it names the device, the sensors and the Energy dashboard's statistics. The plan's prices give the costs; leave them at 0 for none, or change them later with Configure.",
         "data": {
           "esiid": "Meter",
           "name": "Property name",
-          "energy_rate": "Energy rate",
-          "base_charge": "Base charge",
           "cycle_day": "Billing cycle starts on day",
           "backfill_days": "History to read"
         },
         "data_description": {
           "name": "For example the town the property is in.",
-          "energy_rate": "Your all-in price per kWh, from your bill or your provider's weekly report (cost ÷ kWh). 0 for no cost.",
-          "base_charge": "A fixed monthly charge, spread over the days. 0 for none.",
           "cycle_day": "The day of the month your meter is read for the bill (on your bill: the service period's first day).",
           "backfill_days": "How many days back to read at first, up to 395 (13 months). A long history is read over a few hours."
+        },
+        "sections": {
+          "plan": {
+            "name": "Your plan",
+            "description": "From your plan's Electricity Facts Label (EFL) or your bill. Leave everything at 0 for no cost.",
+            "data": {
+              "energy_rate": "Energy charge",
+              "base_charge": "Base charge",
+              "tax_percent": "Taxes and fees"
+            },
+            "data_description": {
+              "energy_rate": "Your retail provider's price per kWh. If you only know an all-in price (cost ÷ kWh on a weekly report), put it here and leave the rest at 0.",
+              "base_charge": "Your provider's fixed monthly charge, spread over the days.",
+              "tax_percent": "On the bill, the taxes and fees (gross receipts, PUC assessment, sales tax) as a percentage of the charges above them."
+            }
+          },
+          "delivery": {
+            "name": "Utility delivery charges",
+            "description": "The utility's (TDU's) delivery charges your provider passes through: on the bill or on your utility's tariff page.",
+            "data": {
+              "delivery_rate": "Delivery charge per kWh",
+              "delivery_charge": "Delivery charge per month"
+            },
+            "data_description": {
+              "delivery_rate": "All of the utility's per-kWh charges added up.",
+              "delivery_charge": "The utility's monthly customer and metering charges."
+            }
+          },
+          "off_peak": {
+            "name": "Off-peak hours (free nights or weekends)",
+            "description": "For plans with a lower or free energy charge at some hours. The delivery charges still count.",
+            "data": {
+              "offpeak_rate": "Off-peak energy charge",
+              "offpeak_start": "Off-peak from",
+              "offpeak_end": "Off-peak until",
+              "offpeak_weekends": "Weekends are off-peak all day"
+            },
+            "data_description": {
+              "offpeak_rate": "0 for free.",
+              "offpeak_start": "Hour, 0 to 23 (21 for 9 PM).",
+              "offpeak_end": "Hour, 0 to 23 (6 for 6 AM). The same as the start for no off-peak hours."
+            }
+          },
+          "usage": {
+            "name": "Bill credit and minimum usage fee",
+            "description": "For plans whose bill changes with the cycle's kWh. Counted when a cycle is complete, and in the projection.",
+            "data": {
+              "usage_credit": "Bill credit",
+              "usage_credit_kwh": "Credit from",
+              "minimum_fee": "Minimum usage fee",
+              "minimum_kwh": "Fee below"
+            },
+            "data_description": {
+              "usage_credit": "Taken off a cycle of at least the kWh below. 0 for none.",
+              "usage_credit_kwh": "kWh in the cycle.",
+              "minimum_fee": "Added to a cycle of fewer kWh than below. 0 for none.",
+              "minimum_kwh": "kWh in the cycle."
+            }
+          }
         }
       },
       "reauth_confirm": {
@@ -69,49 +124,151 @@
   "options": {
     "step": {
       "init": {
-        "title": "Rate and billing cycle",
+        "title": "Billing cycle and plan",
         "data": {
-          "energy_rate": "Energy rate",
-          "base_charge": "Base charge",
           "cycle_day": "Billing cycle starts on day",
           "backfill_days": "History to keep reading",
-          "reprice_history": "Apply the rate to the whole history"
+          "reprice_history": "Apply the prices to the whole history"
         },
         "data_description": {
-          "energy_rate": "Your all-in price per kWh. 0 for no cost.",
-          "base_charge": "A fixed monthly charge, spread over the days. 0 for none.",
           "cycle_day": "The day of the month your meter is read for the bill.",
           "backfill_days": "Up to 395 days (13 months). More days are read over the next hours.",
-          "reprice_history": "Off: a new rate counts from the days read from now on, as a new contract would. On: every day already read is priced again, and the cost statistics are rewritten."
+          "reprice_history": "Off: new prices count from the days read from now on, as a new contract would. On: every day already read is priced again, every cycle's credit or fee worked out again, and the cost statistics are rewritten."
+        },
+        "sections": {
+          "plan": {
+            "name": "Your plan",
+            "description": "From your plan's Electricity Facts Label (EFL) or your bill. Leave everything at 0 for no cost.",
+            "data": {
+              "energy_rate": "Energy charge",
+              "base_charge": "Base charge",
+              "tax_percent": "Taxes and fees"
+            },
+            "data_description": {
+              "energy_rate": "Your retail provider's price per kWh. If you only know an all-in price (cost ÷ kWh on a weekly report), put it here and leave the rest at 0.",
+              "base_charge": "Your provider's fixed monthly charge, spread over the days.",
+              "tax_percent": "On the bill, the taxes and fees (gross receipts, PUC assessment, sales tax) as a percentage of the charges above them."
+            }
+          },
+          "delivery": {
+            "name": "Utility delivery charges",
+            "description": "The utility's (TDU's) delivery charges your provider passes through: on the bill or on your utility's tariff page.",
+            "data": {
+              "delivery_rate": "Delivery charge per kWh",
+              "delivery_charge": "Delivery charge per month"
+            },
+            "data_description": {
+              "delivery_rate": "All of the utility's per-kWh charges added up.",
+              "delivery_charge": "The utility's monthly customer and metering charges."
+            }
+          },
+          "off_peak": {
+            "name": "Off-peak hours (free nights or weekends)",
+            "description": "For plans with a lower or free energy charge at some hours. The delivery charges still count.",
+            "data": {
+              "offpeak_rate": "Off-peak energy charge",
+              "offpeak_start": "Off-peak from",
+              "offpeak_end": "Off-peak until",
+              "offpeak_weekends": "Weekends are off-peak all day"
+            },
+            "data_description": {
+              "offpeak_rate": "0 for free.",
+              "offpeak_start": "Hour, 0 to 23 (21 for 9 PM).",
+              "offpeak_end": "Hour, 0 to 23 (6 for 6 AM). The same as the start for no off-peak hours."
+            }
+          },
+          "usage": {
+            "name": "Bill credit and minimum usage fee",
+            "description": "For plans whose bill changes with the cycle's kWh. Counted when a cycle is complete, and in the projection.",
+            "data": {
+              "usage_credit": "Bill credit",
+              "usage_credit_kwh": "Credit from",
+              "minimum_fee": "Minimum usage fee",
+              "minimum_kwh": "Fee below"
+            },
+            "data_description": {
+              "usage_credit": "Taken off a cycle of at least the kWh below. 0 for none.",
+              "usage_credit_kwh": "kWh in the cycle.",
+              "minimum_fee": "Added to a cycle of fewer kWh than below. 0 for none.",
+              "minimum_kwh": "kWh in the cycle."
+            }
+          }
         }
       }
     }
   },
   "entity": {
     "button": {
-      "read_meter": { "name": "Read the meter now" }
+      "read_meter": {
+        "name": "Read the meter now"
+      }
     },
     "sensor": {
-      "latest_day_energy": { "name": "Latest day energy" },
-      "latest_day_cost": { "name": "Latest day cost" },
-      "this_week_energy": { "name": "This week energy" },
-      "this_week_cost": { "name": "This week cost" },
-      "last_week_energy": { "name": "Last week energy" },
-      "last_week_cost": { "name": "Last week cost" },
-      "cycle_energy": { "name": "Billing cycle energy" },
-      "cycle_cost": { "name": "Billing cycle cost" },
-      "projected_energy": { "name": "Projected cycle energy" },
-      "projected_cost": { "name": "Projected cycle cost" },
-      "meter_reading": { "name": "Meter reading" },
-      "data_through": { "name": "Data through" }
+      "latest_day_energy": {
+        "name": "Latest day energy"
+      },
+      "latest_day_cost": {
+        "name": "Latest day cost"
+      },
+      "this_week_energy": {
+        "name": "This week energy"
+      },
+      "this_week_cost": {
+        "name": "This week cost"
+      },
+      "last_week_energy": {
+        "name": "Last week energy"
+      },
+      "last_week_cost": {
+        "name": "Last week cost"
+      },
+      "cycle_energy": {
+        "name": "Billing cycle energy"
+      },
+      "cycle_cost": {
+        "name": "Billing cycle cost"
+      },
+      "projected_energy": {
+        "name": "Projected cycle energy"
+      },
+      "projected_cost": {
+        "name": "Projected cycle cost"
+      },
+      "meter_reading": {
+        "name": "Meter reading"
+      },
+      "data_through": {
+        "name": "Data through"
+      },
+      "last_cycle_energy": {
+        "name": "Last cycle energy"
+      },
+      "last_cycle_cost": {
+        "name": "Last cycle cost"
+      },
+      "average_price": {
+        "name": "Average price"
+      }
     }
   },
   "exceptions": {
-    "auth_failed": { "message": "Smart Meter Texas refused the user name or password. Sign in again from the integration's page." },
-    "cannot_connect": { "message": "Smart Meter Texas could not be reached: {error}" },
-    "update_failed": { "message": "Smart Meter Texas could not be read: {error}" },
-    "read_failed": { "message": "The meter could not be read: {error}" },
-    "read_in_progress": { "message": "A meter read is already in progress." },
-    "read_too_soon": { "message": "The meter was read less than 30 minutes ago (Smart Meter Texas allows 2 reads an hour). Try again in {minutes} minutes." }
+    "auth_failed": {
+      "message": "Smart Meter Texas refused the user name or password. Sign in again from the integration's page."
+    },
+    "cannot_connect": {
+      "message": "Smart Meter Texas could not be reached: {error}"
+    },
+    "update_failed": {
+      "message": "Smart Meter Texas could not be read: {error}"
+    },
+    "read_failed": {
+      "message": "The meter could not be read: {error}"
+    },
+    "read_in_progress": {
+      "message": "A meter read is already in progress."
+    },
+    "read_too_soon": {
+      "message": "The meter was read less than 30 minutes ago (Smart Meter Texas allows 2 reads an hour). Try again in {minutes} minutes."
+    }
   }
 }

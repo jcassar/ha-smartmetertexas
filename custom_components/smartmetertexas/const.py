@@ -24,6 +24,22 @@ CONF_NAME = "name"  # the property's name, for example the town: the entry's tit
 # Options.
 CONF_ENERGY_RATE = "energy_rate"  # $ per kWh; 0 for no cost
 CONF_BASE_CHARGE = "base_charge"  # $ per month, spread over the days
+CONF_DELIVERY_RATE = "delivery_rate"  # the utility's delivery charges, $ per kWh
+CONF_DELIVERY_CHARGE = "delivery_charge"  # the utility's monthly customer and metering charges
+CONF_OFFPEAK_RATE = "offpeak_rate"  # $ per kWh in the off-peak hours (0 for free nights)
+CONF_OFFPEAK_START = "offpeak_start"  # hour, 0 to 23
+CONF_OFFPEAK_END = "offpeak_end"  # hour, 0 to 23; the same as the start for no off-peak hours
+CONF_OFFPEAK_WEEKENDS = "offpeak_weekends"
+CONF_CREDIT = "usage_credit"  # $ off a cycle of at least CONF_CREDIT_KWH
+CONF_CREDIT_KWH = "usage_credit_kwh"
+CONF_MINIMUM_FEE = "minimum_fee"  # $ for a cycle of fewer than CONF_MINIMUM_KWH
+CONF_MINIMUM_KWH = "minimum_kwh"
+CONF_TAX_PERCENT = "tax_percent"  # taxes and fees, % of the rest
+TARIFF_KEYS = (
+    CONF_ENERGY_RATE, CONF_BASE_CHARGE, CONF_DELIVERY_RATE, CONF_DELIVERY_CHARGE, CONF_OFFPEAK_RATE, CONF_OFFPEAK_START,
+    CONF_OFFPEAK_END, CONF_OFFPEAK_WEEKENDS, CONF_CREDIT, CONF_CREDIT_KWH, CONF_MINIMUM_FEE, CONF_MINIMUM_KWH,
+    CONF_TAX_PERCENT,
+)
 CONF_CYCLE_DAY = "cycle_day"  # the day of the month the billing cycle starts
 CONF_BACKFILL_DAYS = "backfill_days"  # how far back the history goes
 CONF_REPRICE = "reprice_history"  # not kept: apply a new rate to the history already imported

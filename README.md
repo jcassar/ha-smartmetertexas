@@ -8,7 +8,7 @@
 
 If your home is on a Texas smart meter (Oncor, CenterPoint, AEP Texas or TNMP), Smart Meter Texas already has every
 15 minutes of its use. This brings that history into Home Assistant: hourly statistics for the **Energy dashboard**,
-with their cost at your rate; the week, the billing cycle so far and where it is heading; and a card with daily
+with their cost priced like your bill; the week, the billing cycle so far and where it is heading; and a card with daily
 and hourly charts.
 
 Signs in to Smart Meter Texas with your own account. No YAML.
@@ -38,9 +38,12 @@ actual ones after that: the integration reads the last days again and corrects t
 *<your property> consumption* as the grid consumption, and *<your property> cost* as its cost.
 [Energy dashboard](https://github.com/jcassar/ha-smartmetertexas/blob/main/docs/entities.md#statistics)
 
-**💲 The cost, at your rate.** Enter your price per kWh (on a weekly report: the cost divided by the kWh), and a
-monthly base charge if you have one. A new rate counts from then on, like a new contract, or for the whole history
-if you ask.
+**💲 The cost, like your bill.** Enter your plan as its Electricity Facts Label and your bill list it: the energy
+charge (with off-peak hours for free-nights or free-weekends plans), the base charge, the utility's delivery charges,
+a bill credit or minimum usage fee, and the taxes and fees. Or just one all-in price per kWh. Each finished billing
+cycle gets its credit or fee, the projection counts it, and *Last cycle cost* lists the charges line by line to
+check against the bill. New prices count from then on, like a new contract, or for the whole history if you ask.
+[Your plan's prices](https://github.com/jcassar/ha-smartmetertexas/blob/main/docs/installation.md#your-plans-prices)
 
 **📅 The week and the billing cycle.** Last week and this week (Sunday to Saturday, like the providers' reports),
 the billing cycle so far, and the cycle's projection at this pace, in kWh and dollars.
@@ -79,8 +82,8 @@ account does not work here.
 1. **Install** Smart Meter Texas Energy from the Marketplace of your Home Assistant, and restart Home Assistant.
 2. **Add the integration**: Settings → Devices & services → Add integration → **Smart Meter Texas Energy**. Sign in
    with your Smart Meter Texas user name and password.
-3. **Name the property and enter its rate**: a name (the town, or Home), your price per kWh, and the day of the
-   month your billing cycle starts.
+3. **Name the property and enter its plan**: a name (the town, or Home), the day of the month your billing cycle
+   starts, and your plan's prices (or leave them for later).
 
 Done. The history comes in over the next hours. Then add the **Smart Meter Texas** card to a dashboard, and the
 statistics to the Energy dashboard.

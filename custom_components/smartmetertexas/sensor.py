@@ -42,16 +42,24 @@ def _get(*path: str) -> Callable[[SmtData], Any]:
     return read
 
 
-def _attrs(*path: str) -> Callable[[SmtData], dict[str, Any]]:
+def _attrs(*path: str, with_breakdown: bool = False) -> Callable[[SmtData], dict[str, Any]]:
     def read(data: SmtData) -> dict[str, Any]:
         value: Any = data.summary
         for key in path:
             value = value.get(key) if isinstance(value, dict) else None
         if not isinstance(value, dict):
             return {}
-        return {k: v for k, v in value.items() if k in ("start", "end", "days", "days_elapsed", "days_with_data")}
+        out = {k: v for k, v in value.items() if k in ATTR_KEYS and v is not None}
+        if with_breakdown and isinstance(value.get("breakdown"), dict):
+            out.update(value["breakdown"])
+        return out
 
     return read
+
+
+ATTR_KEYS = (
+    "start", "end", "days", "days_elapsed", "days_with_data", "complete", "projected_credit_or_fee", "kwh_to_credit",
+)
 
 
 def _latest_attrs(data: SmtData) -> dict[str, Any]:
@@ -85,6 +93,7 @@ class SmtSensorDescription(SensorEntityDescription):
     value: Callable[[SmtData], Any]
     attrs: Callable[[SmtData], dict[str, Any]] | None = None
     cost: bool = False
+    per_kwh: bool = False
 
 
 def _energy(key: str, value: Callable[[SmtData], Any], attrs: Any = None, enabled: bool = True) -> SmtSensorDescription:
@@ -119,9 +128,19 @@ SENSORS: tuple[SmtSensorDescription, ...] = (
     _energy("last_week_energy", _get("last_week", "kwh"), _attrs("last_week")),
     _cost("last_week_cost", _get("last_week", "cost"), _attrs("last_week")),
     _energy("cycle_energy", _get("cycle", "kwh"), _attrs("cycle")),
-    _cost("cycle_cost", _get("cycle", "cost"), _attrs("cycle")),
+    _cost("cycle_cost", _get("cycle", "cost"), _attrs("cycle", with_breakdown=True)),
     _energy("projected_energy", _get("cycle", "projected_kwh"), _attrs("cycle")),
     _cost("projected_cost", _get("cycle", "projected_cost"), _attrs("cycle")),
+    _energy("last_cycle_energy", _get("last_cycle", "kwh"), _attrs("last_cycle")),
+    _cost("last_cycle_cost", _get("last_cycle", "cost"), _attrs("last_cycle", with_breakdown=True)),
+    SmtSensorDescription(
+        key="average_price",
+        suggested_display_precision=3,
+        value=_get("average_price"),
+        attrs=_attrs("cycle"),
+        cost=True,
+        per_kwh=True,
+    ),
     SmtSensorDescription(
         key="meter_reading",
         device_class=SensorDeviceClass.ENERGY,
@@ -158,7 +177,8 @@ class SmtSensor(SmtEntity, SensorEntity):
         super().__init__(coordinator, description.key)
         self.entity_description = description
         if description.cost:
-            self._attr_native_unit_of_measurement = coordinator.hass.config.currency
+            currency = coordinator.hass.config.currency
+            self._attr_native_unit_of_measurement = f"{currency}/{UnitOfEnergy.KILO_WATT_HOUR}" if description.per_kwh else currency
 
     @property
     def native_value(self) -> Any:

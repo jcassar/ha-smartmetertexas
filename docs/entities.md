@@ -8,7 +8,7 @@ Each meter is a device named after the property. Days are Smart Meter Texas' day
 | Statistic | Unit | What it is |
 |---|---|---|
 | `smartmetertexas:<ESI ID>_consumption` (*<property> consumption*) | kWh | Each hour's use, from the 15-minute reads |
-| `smartmetertexas:<ESI ID>_cost` (*<property> cost*) | your currency | Each hour's kWh × the rate, plus the day's share of the base charge on its first hour. Only with a rate |
+| `smartmetertexas:<ESI ID>_cost` (*<property> cost*) | your currency | Each hour's kWh at its energy charge (off-peak or not) plus delivery, the day's share of the monthly charges on its first hour, with taxes; a finished cycle's credit or fee on its last hour. Only with prices |
 | `smartmetertexas:<ESI ID>_surplus` (*<property> surplus to grid*) | kWh | Energy sent to the grid, when the meter records any |
 
 They are external statistics: the Energy dashboard and statistics graphs read them, with no sensor behind them.
@@ -23,12 +23,15 @@ old. Deleting the integration deletes them.
 | Latest day energy, Latest day cost | kWh, $ | `date`, `complete` (every 15 minutes in) |
 | This week energy, This week cost | kWh, $ | `start` (the Sunday), `end` (the latest day) |
 | Last week energy, Last week cost | kWh, $ | `start`, `end` |
-| Billing cycle energy, Billing cycle cost | kWh, $ | `start`, `end`, `days`, `days_elapsed`, `days_with_data` |
-| Projected cycle energy, Projected cycle cost | kWh, $ | the cycle so far ÷ its days with data × the cycle's days |
+| Billing cycle energy, Billing cycle cost | kWh, $ | `start`, `end`, `days`, `days_elapsed`, `days_with_data`, `kwh_to_credit`; the cost: its charges so far, as for the last cycle |
+| Projected cycle energy, Projected cycle cost | kWh, $ | the cycle so far ÷ its days with data × the cycle's days; the cost with the credit or fee for that kWh (`projected_credit_or_fee`) |
+| Last cycle energy, Last cycle cost | kWh, $ | `start`, `end`, `days`, `days_with_data`, `complete`; the cost's charges as the bill lists them: `energy_charge`, `base_charge`, `delivery_charges`, `credit_or_fee`, `taxes_and_fees`, `total` |
+| Average price | $/kWh | the projected cycle cost ÷ its projected kWh, like the EFL's average price |
 | Meter reading | kWh | `read_at`: the meter's register at its latest on-demand read |
 | Data through (diagnostic) | timestamp | `first_day`, `days`, `days_to_read` |
 
-The cost sensors exist only with a rate or a base charge. The weeks, the cycle and the projection stop at the
+The cost sensors exist only with prices. The charges listed in the attributes use the plan's current prices; the
+cost itself keeps what each day cost when it was read, so the two differ only after a change of prices. The weeks, the cycle and the projection stop at the
 latest day Smart Meter Texas has, like your provider's reports; the projection, like theirs, leaves out taxes and
 fees you did not put in the rate.
 

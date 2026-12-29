@@ -8,9 +8,8 @@
   and add your meter with the ESI ID and meter number printed on your electric bill. Smart Meter Texas covers the
   Oncor, CenterPoint, AEP Texas Central, AEP Texas North and TNMP areas; city utilities and electric cooperatives
   are not on it.
-- **Your rate** (optional): your all-in price per kWh. On your provider's weekly usage report, divide the week's
-  cost by its kWh; on a bill, divide the energy charges by the kWh. Add a fixed monthly charge separately if you
-  have one.
+- **Your plan's prices** (optional): your plan's Electricity Facts Label (EFL, on your provider's website) and a
+  recent bill. See [your plan's prices](#your-plans-prices).
 - **Your billing cycle's first day**: the first day of the service period on your bill.
 
 ## Install
@@ -29,12 +28,11 @@ restart.
 Settings → Devices & services → **Add integration** → **Smart Meter Texas Energy**.
 
 1. **Sign in** with your Smart Meter Texas user name and password.
-2. **The meter and its rate.** When the account has several meters, pick one (add the integration again for the
+2. **The meter and its plan.** When the account has several meters, pick one (add the integration again for the
    others). Then:
    - **Property name**: names the device, the sensors and the statistics, for example the town the property is in.
-   - **Energy rate**: your price per kWh; 0 for no cost.
-   - **Base charge**: a fixed monthly charge, spread over the days; 0 for none.
    - **Billing cycle starts on day**: 1 to 31 (the month's last day for shorter months).
+   - **Your plan**, in sections: see [your plan's prices](#your-plans-prices). All 0: no cost.
    - **History to read**: 7 to 395 days. The integration reads 15 days an hour, newest first, so 90 days take
      about 6 hours and 13 months about a day.
 
@@ -49,11 +47,31 @@ as the return to grid.
 Home Assistant has one Energy dashboard: if it already shows another home, put this meter on a dashboard of its own
 with the card and a statistics graph instead.
 
-## Change the rate or the cycle
+## Your plan's prices
 
-The integration's **Configure** button: the rate, the base charge, the cycle's first day and the history's length.
-A new rate counts from the days read from then on. Tick **Apply the rate to the whole history** to price every day
-again; the cost statistics are rewritten.
+Texas bills add up the same parts; every number is on your plan's EFL or your bill, and anything your plan does not
+have stays at 0.
+
+| Section | Field | Where to find it |
+|---|---|---|
+| Your plan | Energy charge | EFL: the energy charge, per kWh. Only an all-in price? Put it here (a week's cost ÷ its kWh on a weekly report) and leave the rest at 0 |
+| | Base charge | EFL: the base or monthly charge |
+| | Taxes and fees | Bill: the taxes and fees (gross receipts reimbursement, PUC assessment, sales tax where it applies) ÷ the charges above them, as a % |
+| Utility delivery charges | Per kWh | Bill or EFL: the utility's (TDU's) delivery charges per kWh, added up |
+| | Per month | Bill or EFL: the utility's monthly customer and metering charges |
+| Off-peak hours | Off-peak energy charge, from, until, weekends | Free-nights or free-weekends plans: the energy charge in those hours (0 when free); hours 0 to 23, which may run past midnight. Delivery still counts |
+| Bill credit and minimum usage fee | Credit, from; fee, below | EFL: a credit for a cycle of at least so many kWh, or a fee for a cycle under so many |
+
+Hourly costs include delivery and taxes, so the Energy dashboard's cost is close to the bill. A credit or a fee is
+settled when a cycle has all its days (on its last hour), and the projection counts it from the projected kWh. The
+cycle's days follow the cycle's first day; the utility's real read dates move a day or two, so a cycle can differ
+from the bill by a day.
+
+## Change the plan or the cycle
+
+The integration's **Configure** button: the cycle's first day, the history's length and the plan. New prices count
+from the days read from then on, like a new contract. Tick **Apply the prices to the whole history** to price every
+day again and work out every cycle's credit or fee again; the cost statistics are rewritten.
 
 **Reconfigure** changes the property's name or the account (the account must still have the meter). A new
 password after a change on Smart Meter Texas: Home Assistant asks for it on its own.

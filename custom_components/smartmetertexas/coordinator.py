@@ -23,17 +23,13 @@ from homeassistant.util import dt as dt_util
 from .api import MeterRead, SmtAuthError, SmtClient, SmtConnectionError, SmtError
 from .const import (
     CONF_BACKFILL_DAYS,
-    CONF_BASE_CHARGE,
     CONF_CYCLE_DAY,
-    CONF_ENERGY_RATE,
     CONF_ESIID,
     CONF_METER,
     CONF_NAME,
     DAYS_PER_UPDATE,
     DEFAULT_BACKFILL_DAYS,
-    DEFAULT_BASE_CHARGE,
     DEFAULT_CYCLE_DAY,
-    DEFAULT_ENERGY_RATE,
     DOMAIN,
     LOGGER,
     ODR_MIN_SPACING,
@@ -45,6 +41,7 @@ from .const import (
     UPDATE_INTERVAL,
 )
 from .statistics import async_import_statistics
+from .tariff import Tariff
 from .usage import UsageHistory
 
 
@@ -75,6 +72,10 @@ def storage_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}"
 
 
+def _earliest(a: datetime | None, b: datetime | None) -> datetime | None:
+    return min(a, b) if a is not None and b is not None else a or b
+
+
 class SmtCoordinator(DataUpdateCoordinator[SmtData]):
     """Reads one meter's days and keeps its history."""
 
@@ -87,8 +88,7 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
         self.meter_number: str = entry.data.get(CONF_METER, "")
         self.site: str = entry.data.get(CONF_NAME) or entry.title
         options = entry.options
-        self.rate = float(options.get(CONF_ENERGY_RATE, DEFAULT_ENERGY_RATE))
-        self.base_charge = float(options.get(CONF_BASE_CHARGE, DEFAULT_BASE_CHARGE))
+        self.tariff = Tariff.from_options(options)
         self.cycle_day = int(options.get(CONF_CYCLE_DAY, DEFAULT_CYCLE_DAY))
         self.backfill_days = int(options.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS))
         self.store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
@@ -98,13 +98,15 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
 
     @property
     def priced(self) -> bool:
-        """Whether a rate or a base charge is set: costs are shown and imported only then."""
-        return bool(self.rate or self.base_charge)
+        """Whether the plan has any price: costs are shown and imported only then."""
+        return self.tariff.priced
 
     async def async_load(self, *, reprice: bool = False) -> None:
         """Loads the history, with the rate from the options (applied to the whole history with reprice)."""
         self.history = UsageHistory.from_dict(await self.store.async_load())
-        changed = self.history.set_prices(self.rate, self.base_charge, reprice=reprice)
+        changed = self.history.set_tariff(self.tariff, self.cycle_day, reprice=reprice)
+        settled = self.history.settle_cycles(dt_util.utcnow().astimezone(SMT_TZ).date())
+        changed = _earliest(changed, settled)
         if changed is not None:
             self._import(changed)
             await self.store.async_save(self.history.as_dict())
@@ -152,6 +154,7 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
             LOGGER.debug("Stopped after %s days: %s", fetched, error)
         if fetched:
             self.history.prune(today)
+            changed = _earliest(changed, self.history.settle_cycles(today))
             if changed is not None:
                 self._import(changed)
             await self.store.async_save(self.history.as_dict())

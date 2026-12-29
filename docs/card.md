@@ -10,7 +10,9 @@ The **Smart Meter Texas** card comes with the integration: no resource to add. E
 
 - **Last week, This week**: Sunday to Saturday, in kWh and dollars; this week shows how it compares with last
   week once it is complete.
-- **Billing cycle, Projected**: the cycle so far (day *n* of *N*) and where it ends at this pace.
+- **Billing cycle, Projected**: the cycle so far (day *n* of *N*) and where it ends at this pace, with the credit or
+  minimum fee it would get and the average price per kWh. Below them, the cycle's charges as the bill will list them,
+  and how many kWh are left to the credit.
 - **Daily use**: a bar per day; estimated reads are lighter. Tap a day for its 24 hours below.
 - The footer: how recent the data is, the meter's latest reading, and how much history is still being read.
 
@@ -24,7 +26,7 @@ days: 14             # optional: days in the daily chart, 7 to 62
 show_summary: true   # optional: the weeks, the cycle and the projection
 show_daily: true     # optional: the daily chart
 show_hourly: true    # optional: the hours of the day picked in the daily chart
-show_cost: true      # optional: the costs (when the integration has a rate)
+show_cost: true      # optional: the costs (when the integration has prices)
 ```
 
 ## A dashboard of its own

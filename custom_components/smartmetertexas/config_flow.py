@@ -1,6 +1,5 @@
 """Config flow: the Smart Meter Texas account (user name and password), then the meter, the property's name, the
-rate and the billing cycle. Options: the rate, the base charge, the billing cycle's first day and the history's
-length.
+billing cycle and the plan's prices. Options: the billing cycle's first day, the history's length and the plan.
 
 Copyright (c) 2026 Cassar & Son Industries L.L.C.
 SPDX-License-Identifier: GPL-3.0-or-later
@@ -16,6 +15,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -35,16 +35,26 @@ from .api import MeterInfo, SmtAuthError, SmtClient, SmtConnectionError, SmtErro
 from .const import (
     CONF_BACKFILL_DAYS,
     CONF_BASE_CHARGE,
+    CONF_CREDIT,
+    CONF_CREDIT_KWH,
     CONF_CYCLE_DAY,
+    CONF_DELIVERY_CHARGE,
+    CONF_DELIVERY_RATE,
     CONF_ENERGY_RATE,
+    CONF_MINIMUM_FEE,
+    CONF_MINIMUM_KWH,
+    CONF_OFFPEAK_END,
+    CONF_OFFPEAK_RATE,
+    CONF_OFFPEAK_START,
+    CONF_OFFPEAK_WEEKENDS,
+    CONF_TAX_PERCENT,
+    TARIFF_KEYS,
     CONF_ESIID,
     CONF_METER,
     CONF_NAME,
     CONF_REPRICE,
     DEFAULT_BACKFILL_DAYS,
-    DEFAULT_BASE_CHARGE,
     DEFAULT_CYCLE_DAY,
-    DEFAULT_ENERGY_RATE,
     DOMAIN,
     LOGGER,
     MAX_BACKFILL_DAYS,
@@ -61,35 +71,86 @@ def _money(unit: str, step: float | str, maximum: float) -> NumberSelector:
     )
 
 
+HOUR_SELECTOR = NumberSelector(NumberSelectorConfig(min=0, max=23, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="h"))
+KWH_SELECTOR = NumberSelector(NumberSelectorConfig(min=0, max=100000, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="kWh"))
+PERCENT_SELECTOR = NumberSelector(NumberSelectorConfig(min=0, max=50, step="any", mode=NumberSelectorMode.BOX, unit_of_measurement="%"))
+
+# The plan's prices, by section as on an Electricity Facts Label and a bill: (section, collapsed, fields).
+SECTIONS: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
+    ("plan", False, (CONF_ENERGY_RATE, CONF_BASE_CHARGE, CONF_TAX_PERCENT)),
+    ("delivery", False, (CONF_DELIVERY_RATE, CONF_DELIVERY_CHARGE)),
+    ("off_peak", True, (CONF_OFFPEAK_RATE, CONF_OFFPEAK_START, CONF_OFFPEAK_END, CONF_OFFPEAK_WEEKENDS)),
+    ("usage", True, (CONF_CREDIT, CONF_CREDIT_KWH, CONF_MINIMUM_FEE, CONF_MINIMUM_KWH)),
+)
+INTEGER_KEYS = (CONF_OFFPEAK_START, CONF_OFFPEAK_END)
+
+
+def _field_selector(key: str, currency: str) -> Any:
+    if key in (CONF_ENERGY_RATE, CONF_DELIVERY_RATE, CONF_OFFPEAK_RATE):
+        return _money(f"{currency}/kWh", "any", 5)
+    if key in (CONF_BASE_CHARGE, CONF_DELIVERY_CHARGE):
+        return _money(f"{currency}/month", 0.01, 1000)
+    if key in (CONF_CREDIT, CONF_MINIMUM_FEE):
+        return _money(currency, 0.01, 1000)
+    if key in INTEGER_KEYS:
+        return HOUR_SELECTOR
+    if key == CONF_OFFPEAK_WEEKENDS:
+        return BooleanSelector()
+    if key == CONF_TAX_PERCENT:
+        return PERCENT_SELECTOR
+    return KWH_SELECTOR
+
+
 def options_schema(current: Mapping[str, Any], currency: str, *, reprice: bool) -> vol.Schema:
-    """The rate, the base charge, the cycle's first day and the history's length (with the reprice box after setup)."""
+    """The billing cycle's first day, the history's length and the plan's prices by section (with the reprice box
+    after setup). Each field shows the value kept, flat or in its section."""
+    flat = flatten(current)
     fields: dict[Any, Any] = {
-        vol.Required(CONF_ENERGY_RATE, default=current.get(CONF_ENERGY_RATE, DEFAULT_ENERGY_RATE)): _money(
-            f"{currency}/kWh", "any", 5
-        ),
-        vol.Required(CONF_BASE_CHARGE, default=current.get(CONF_BASE_CHARGE, DEFAULT_BASE_CHARGE)): _money(
-            f"{currency}/month", 0.01, 1000
-        ),
-        vol.Required(CONF_CYCLE_DAY, default=current.get(CONF_CYCLE_DAY, DEFAULT_CYCLE_DAY)): NumberSelector(
+        vol.Required(CONF_CYCLE_DAY, default=flat.get(CONF_CYCLE_DAY, DEFAULT_CYCLE_DAY)): NumberSelector(
             NumberSelectorConfig(min=1, max=31, step=1, mode=NumberSelectorMode.BOX)
         ),
-        vol.Required(CONF_BACKFILL_DAYS, default=current.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS)): NumberSelector(
+        vol.Required(CONF_BACKFILL_DAYS, default=flat.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS)): NumberSelector(
             NumberSelectorConfig(min=7, max=MAX_BACKFILL_DAYS, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="days")
         ),
     }
+    for name, collapsed, keys in SECTIONS:
+        inner = {
+            vol.Required(key, default=flat.get(key, False if key == CONF_OFFPEAK_WEEKENDS else 0)): _field_selector(key, currency)
+            for key in keys
+        }
+        fields[vol.Required(name)] = section(vol.Schema(inner), {"collapsed": collapsed})
     if reprice:
         fields[vol.Optional(CONF_REPRICE, default=False)] = BooleanSelector()
     return vol.Schema(fields)
 
 
+def flatten(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """The form's sections' fields at the top, with the rest."""
+    out: dict[str, Any] = {}
+    for key, value in user_input.items():
+        if isinstance(value, Mapping):
+            out.update(value)
+        else:
+            out[key] = value
+    return out
+
+
 def clean_options(user_input: Mapping[str, Any]) -> dict[str, Any]:
-    """The options as kept: numbers, without the reprice box."""
-    return {
-        CONF_ENERGY_RATE: round(float(user_input[CONF_ENERGY_RATE]), 6),
-        CONF_BASE_CHARGE: round(float(user_input[CONF_BASE_CHARGE]), 2),
-        CONF_CYCLE_DAY: int(user_input[CONF_CYCLE_DAY]),
-        CONF_BACKFILL_DAYS: int(user_input[CONF_BACKFILL_DAYS]),
+    """The options as kept: flat numbers, without the reprice box."""
+    flat = flatten(user_input)
+    out: dict[str, Any] = {
+        CONF_CYCLE_DAY: int(flat[CONF_CYCLE_DAY]),
+        CONF_BACKFILL_DAYS: int(flat[CONF_BACKFILL_DAYS]),
     }
+    for key in TARIFF_KEYS:
+        value = flat.get(key)
+        if key == CONF_OFFPEAK_WEEKENDS:
+            out[key] = bool(value)
+        elif key in INTEGER_KEYS:
+            out[key] = int(value or 0) % 24
+        else:
+            out[key] = round(float(value or 0), 6)
+    return out
 
 
 async def validate(hass: HomeAssistant, username: str, password: str) -> tuple[dict[str, str], list[MeterInfo]]:

@@ -20,7 +20,12 @@ from custom_components.smartmetertexas.const import (
     CONF_BACKFILL_DAYS,
     CONF_BASE_CHARGE,
     CONF_CYCLE_DAY,
+    CONF_DELIVERY_CHARGE,
+    CONF_DELIVERY_RATE,
     CONF_ENERGY_RATE,
+    CONF_OFFPEAK_START,
+    CONF_OFFPEAK_WEEKENDS,
+    CONF_TAX_PERCENT,
     CONF_ESIID,
     CONF_METER,
     CONF_NAME,
@@ -30,7 +35,14 @@ from custom_components.smartmetertexas.const import (
 
 from .conftest import ESIID, ESIID_2, METER, NAME, PASSWORD, USERNAME, FakeSmt
 
-RATES = {CONF_ENERGY_RATE: 0.143, CONF_BASE_CHARGE: 0, CONF_CYCLE_DAY: 5, CONF_BACKFILL_DAYS: 7}
+RATES = {
+    CONF_CYCLE_DAY: 5,
+    CONF_BACKFILL_DAYS: 7,
+    "plan": {CONF_ENERGY_RATE: 0.143, CONF_BASE_CHARGE: 0, CONF_TAX_PERCENT: 0},
+    "delivery": {},
+    "off_peak": {},
+    "usage": {},
+}
 
 
 async def _start(hass: HomeAssistant) -> dict:
@@ -54,7 +66,8 @@ async def test_full_flow(hass: HomeAssistant, smt: FakeSmt) -> None:
     assert result["data"] == {
         CONF_USERNAME: USERNAME, CONF_PASSWORD: PASSWORD, CONF_ESIID: ESIID, CONF_METER: METER, CONF_NAME: NAME
     }
-    assert result["options"] == RATES
+    assert result["options"][CONF_ENERGY_RATE] == 0.143 and result["options"][CONF_CYCLE_DAY] == 5
+    assert "plan" not in result["options"] and len(result["options"]) == 15  # flat: 2 + the plan's 13
     assert result["result"].unique_id == ESIID
 
     # The only meter is set up: nothing left.
@@ -155,19 +168,40 @@ async def test_options(hass: HomeAssistant, smt: FakeSmt, setup_integration: Moc
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert CONF_REPRICE in result["data_schema"].schema
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_ENERGY_RATE: 0.2, CONF_BASE_CHARGE: 9.95, CONF_CYCLE_DAY: 10, CONF_BACKFILL_DAYS: 7, CONF_REPRICE: True}
+        result["flow_id"],
+        {
+            CONF_CYCLE_DAY: 10,
+            CONF_BACKFILL_DAYS: 7,
+            "plan": {CONF_ENERGY_RATE: 0.2, CONF_BASE_CHARGE: 9.95, CONF_TAX_PERCENT: 0},
+            "delivery": {CONF_DELIVERY_RATE: 0.05, CONF_DELIVERY_CHARGE: 4.9},
+            "off_peak": {},
+            "usage": {},
+            CONF_REPRICE: True,
+        },
     )
     await hass.async_block_till_done()
-    assert entry.options == {CONF_ENERGY_RATE: 0.2, CONF_BASE_CHARGE: 9.95, CONF_CYCLE_DAY: 10, CONF_BACKFILL_DAYS: 7}
+    assert entry.options[CONF_ENERGY_RATE] == 0.2 and entry.options[CONF_DELIVERY_CHARGE] == 4.9
+    assert entry.options[CONF_OFFPEAK_START] == 0 and entry.options[CONF_OFFPEAK_WEEKENDS] is False
+    assert CONF_REPRICE not in entry.options
     coordinator = entry.runtime_data.coordinator
-    assert coordinator.rate == 0.2
-    # Repriced: every day already read costs the new rate, with the base charge's daily share.
-    assert coordinator.data.summary["latest_day_cost"] == round(24.5 * 0.2 + 9.95 / 31, 2)
+    assert coordinator.tariff.energy_rate == 0.2
+    # Repriced: every day already read costs the new prices, with the monthly charges' daily shares.
+    assert coordinator.data.summary["latest_day_cost"] == round(24.5 * 0.25 + (9.95 + 4.9) / 31, 2)
 
     # The same options with the reprice box: a reload of its own.
     result = await hass.config_entries.options.async_init(entry.entry_id)
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
         await hass.config_entries.options.async_configure(
-            result["flow_id"], {**entry.options, CONF_REPRICE: True}
+            result["flow_id"], {**_sectioned(entry.options), CONF_REPRICE: True}
         )
     reload.assert_called_once_with(entry.entry_id)
+
+
+def _sectioned(options: dict) -> dict:
+    """Kept options as the form sends them: the plan's fields in their sections."""
+    from custom_components.smartmetertexas.config_flow import SECTIONS
+
+    out = {k: v for k, v in options.items() if not any(k in keys for _, _, keys in SECTIONS)}
+    for name, _, keys in SECTIONS:
+        out[name] = {k: options[k] for k in keys if k in options}
+    return out

@@ -14,6 +14,9 @@
       "cycle_cost": { "default": "mdi:cash-multiple" },
       "projected_energy": { "default": "mdi:chart-line" },
       "projected_cost": { "default": "mdi:cash-clock" },
+      "last_cycle_energy": { "default": "mdi:calendar-month-outline" },
+      "last_cycle_cost": { "default": "mdi:receipt-text-outline" },
+      "average_price": { "default": "mdi:currency-usd" },
       "meter_reading": { "default": "mdi:meter-electric" },
       "data_through": { "default": "mdi:clock-check-outline" }
     }
