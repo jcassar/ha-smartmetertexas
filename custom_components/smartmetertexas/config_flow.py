@@ -153,7 +153,9 @@ class SmtConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
             }
         )
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="user", data_schema=schema, errors=errors, description_placeholders={"url": "https://www.smartmetertexas.com"}
+        )
 
     async def async_step_meter(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The meter, the property's name, the rate and the billing cycle."""

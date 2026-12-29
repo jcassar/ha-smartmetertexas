@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Smart Meter Texas",
-        "description": "Sign in with your Smart Meter Texas account (www.smartmetertexas.com), the one that shows your meter's usage. Your retail electric provider's account does not work here.",
+        "description": "Sign in with your Smart Meter Texas account ({url}), the one that shows your meter's usage. Your retail electric provider's account does not work here.",
         "data": {
           "username": "User name",
           "password": "Password"
@@ -54,7 +54,7 @@
       "rate_limited": "Smart Meter Texas is refusing sign-ins for now (too many tries). Wait an hour and try again.",
       "cannot_connect": "Smart Meter Texas could not be reached.",
       "unexpected_answer": "Smart Meter Texas answered in a way this integration does not know. Its website may have changed.",
-      "no_meters": "This account has no meter. Add yours on www.smartmetertexas.com first (it needs the ESI ID and meter number from your bill).",
+      "no_meters": "This account has no meter. Add yours on the Smart Meter Texas website first (it needs the ESI ID and meter number from your bill).",
       "name_required": "Enter a name for the property.",
       "unknown_meter": "Pick one of the meters.",
       "unknown": "Unexpected error. The log has the details."
