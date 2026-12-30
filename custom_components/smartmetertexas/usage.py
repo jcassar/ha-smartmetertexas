@@ -19,6 +19,7 @@ from .tariff import Tariff
 from .const import (
     CARD_DAYS,
     CARD_HOURLY_DAYS,
+    DEGREE_DAY_BASE_C,
     MAX_BACKFILL_DAYS,
     RECENT_DAYS,
     REFRESH_RECENT,
@@ -92,6 +93,8 @@ class UsageHistory:
         # Each settled billing cycle's credit or minimum fee (with taxes), on the last hour of its last day:
         # cycle start (ISO) -> {"end": ISO last day, "hour": UTC timestamp, "kwh": the cycle's kWh, "amount": $}
         self.adjustments: dict[str, dict[str, Any]] = {}
+        self.temps: dict[int, float] = {}  # hour start (UTC timestamp) -> outdoor °C
+        self.weather_fetched = 0.0  # when the temperatures were last read (timestamp)
 
     # Storage.
 
@@ -105,6 +108,8 @@ class UsageHistory:
             "tariff": self.tariff.as_dict(),
             "cycle_day": self.cycle_day,
             "adjustments": self.adjustments,
+            "temps": {str(k): v for k, v in sorted(self.temps.items())},
+            "weather_fetched": self.weather_fetched,
         }
 
     @classmethod
@@ -135,7 +140,26 @@ class UsageHistory:
                 }
             except (KeyError, TypeError, ValueError):
                 continue
+        for key, value in (raw.get("temps") or {}).items():
+            try:
+                history.temps[int(key)] = float(value)
+            except (TypeError, ValueError):
+                continue
+        history.weather_fetched = float(raw.get("weather_fetched") or 0)
         return history
+
+    def merge_temps(self, temps: dict[int, float], now: datetime) -> None:
+        """New hourly temperatures over the old ones; only hours up to now are kept (no forecasts)."""
+        cut = now.timestamp()
+        self.temps.update({k: v for k, v in temps.items() if k <= cut})
+        self.weather_fetched = cut
+
+    def daily_temps(self) -> dict[date, float]:
+        """Each day's mean outdoor temperature (°C), for days with at least 12 hours of it."""
+        sums: dict[date, list[float]] = {}
+        for k, v in self.temps.items():
+            sums.setdefault(local_day(datetime.fromtimestamp(k, timezone.utc)), []).append(v)
+        return {d: sum(v) / len(v) for d, v in sums.items() if len(v) >= 12}
 
     @property
     def rate(self) -> float:
@@ -246,6 +270,7 @@ class UsageHistory:
             self.pruned.kwh += h.kwh
             self.pruned.surplus += h.surplus
             self.pruned.cost += h.cost
+        self.temps = {k: v for k, v in self.temps.items() if k >= cutoff}
         for key in [key for key, a in self.adjustments.items() if a["hour"] < cutoff]:
             self.pruned.cost += self.adjustments.pop(key)["amount"]
         oldest = (today - timedelta(days=MAX_BACKFILL_DAYS + 10)).isoformat()
@@ -356,7 +381,7 @@ class UsageHistory:
             "total": round(before_tax + taxes, 2),
         }
 
-    def summary(self, cycle_day: int, priced: bool) -> dict[str, Any]:
+    def summary(self, cycle_day: int, priced: bool, temp_unit: str = "°C") -> dict[str, Any]:
         """The latest day, this week and last week, the billing cycle and its projection, and the card's days and
         hours. Costs are None when no rate is set."""
         daily = self.daily()
@@ -364,6 +389,23 @@ class UsageHistory:
             return {"latest_day": None, "days": [], "hours": {}, "priced": priced}
         base_daily = self.daily(adjusted=False)
         latest = max(daily)
+        day_temps = self.daily_temps()
+        fahrenheit = temp_unit == "°F"
+
+        def temp(celsius: float | None) -> float | None:
+            if celsius is None:
+                return None
+            return round(celsius * 9 / 5 + 32, 1) if fahrenheit else round(celsius, 1)
+
+        def degree_days(first: date, last: date) -> dict[str, float] | None:
+            """Heating and cooling degree days (base 65 °F) over the days with a temperature, in °F days."""
+            means = [c for d, c in day_temps.items() if first <= d <= last]
+            if not means:
+                return None
+            return {
+                "heating_degree_days": round(sum(max(0.0, DEGREE_DAY_BASE_C - c) for c in means) * 9 / 5, 1),
+                "cooling_degree_days": round(sum(max(0.0, c - DEGREE_DAY_BASE_C) for c in means) * 9 / 5, 1),
+            }
         plan = self.tariff
 
         def total(first: date, last: date, source: dict[date, Hour] = daily) -> tuple[float, float]:
@@ -415,6 +457,7 @@ class UsageHistory:
                 "surplus": round(h.surplus, 3) if h and h.surplus else 0,
                 "estimated": bool(h and h.estimated),
                 "complete": bool(h and h.reads >= expected_intervals(d)),
+                "temp": temp(day_temps.get(d)),
             })
         hours: dict[str, list[list[Any]]] = {}
         for back in range(CARD_HOURLY_DAYS):
@@ -426,7 +469,10 @@ class UsageHistory:
             t = start
             while t < end:
                 h = self.hours.get(int(t.timestamp()))
-                row.append([t.astimezone(SMT_TZ).hour, round(h.kwh, 3) if h else None, bool(h and h.estimated)])
+                c = self.temps.get(int(t.timestamp()))
+                row.append([
+                    t.astimezone(SMT_TZ).hour, round(h.kwh, 3) if h else None, bool(h and h.estimated), temp(c),
+                ])
                 t += HOUR
             hours[d.isoformat()] = row
         return {
@@ -460,6 +506,7 @@ class UsageHistory:
                 ),
                 "breakdown": self.breakdown(c_start, latest, (settled["amount"] / tax) if settled else 0.0)
                 if priced else None,
+                **(degree_days(c_start, latest) or {}),
             },
             "last_cycle": {
                 "start": p_start.isoformat(),
@@ -470,8 +517,10 @@ class UsageHistory:
                 "kwh": p_kwh if p_with else None,
                 "cost": cost(p_base + p_adj) if p_with else None,
                 "breakdown": self.breakdown(p_start, p_last, p_adj / tax) if priced and p_with else None,
+                **(degree_days(p_start, p_last) or {}),
             },
             "average_price": average_price,
+            "temperature_unit": temp_unit if self.temps else None,
             "offpeak": plan.has_offpeak,
             "first_day": min(daily).isoformat(),
             "history_days": len(daily),

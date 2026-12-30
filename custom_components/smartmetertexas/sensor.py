@@ -59,6 +59,7 @@ def _attrs(*path: str, with_breakdown: bool = False) -> Callable[[SmtData], dict
 
 ATTR_KEYS = (
     "start", "end", "days", "days_elapsed", "days_with_data", "complete", "projected_credit_or_fee", "kwh_to_credit",
+    "heating_degree_days", "cooling_degree_days",
 )
 
 

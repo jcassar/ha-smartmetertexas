@@ -87,7 +87,7 @@ def test_apply_summary_and_storage() -> None:
     assert cycle["projected_cost"] == round((24.5 * 0.15 + 1) * 31, 2)
     assert s["data_through"] == "2026-12-28T06:00:00+00:00"
     assert len(s["days"]) == 62 and s["days"][-1]["estimated"] and s["days"][0]["kwh"] is None
-    assert len(s["hours"]["2026-12-27"]) == 24 and s["hours"]["2026-12-27"][20] == [20, 2.0, True]
+    assert len(s["hours"]["2026-12-27"]) == 24 and s["hours"]["2026-12-27"][20] == [20, 2.0, True, None]
     assert s["first_day"] == "2026-12-01" and s["history_days"] == 27
 
     unpriced = h.summary(1, False)

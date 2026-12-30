@@ -38,9 +38,12 @@
     const d = new Date(latest);
     d.setDate(d.getDate() - back);
     const i = 61 - back;
-    const row = Array.from({ length: 24 }, (_, h) => [h, hourKwh(i, h), back === 0 && h >= 21]);
+    // A made-up winter: cool nights, mild afternoons, a cold snap a week and a half ago.
+    const dayTemp = 58 + 8 * Math.sin(i / 4) - (back >= 9 && back <= 12 ? 14 : 0);
+    const hourTemp = (h) => Math.round((dayTemp + 7 * Math.sin(((h - 9) / 24) * 2 * Math.PI)) * 10) / 10;
+    const row = Array.from({ length: 24 }, (_, h) => [h, hourKwh(i, h), back === 0 && h >= 21, hourTemp(h)]);
     const kwh = Math.round(row.reduce((a, r) => a + r[1], 0) * 1000) / 1000;
-    days.push({ date: iso(d), kwh, cost: Math.round(kwh * rate * 100) / 100, surplus: 0, estimated: back === 0, complete: true });
+    days.push({ date: iso(d), kwh, cost: Math.round(kwh * rate * 100) / 100, surplus: 0, estimated: back === 0, complete: true, temp: Math.round(dayTemp * 10) / 10 });
     if (back < 14) hours[iso(d)] = row;
   }
   const sum = (from, to) => days.filter((d) => d.date >= from && d.date <= to).reduce((a, d) => a + d.kwh, 0);
@@ -55,8 +58,10 @@
     last_week: { start: "2026-12-13", end: "2026-12-19", kwh: lw, cost: lw * rate },
     cycle: { start: "2026-12-05", end: "2027-01-04", days: 31, days_elapsed: 22, days_with_data: 22, kwh: cy, cost: cy * rate,
       projected_kwh: Math.round((cy / 22) * 31 * 10) / 10, projected_cost: (cy / 22) * 31 * rate },
-    days, hours,
+    days, hours, temperature_unit: "°F", average_price: 0.1468,
   };
+  data.cycle.projected_credit_or_fee = 0;
+  data.cycle.breakdown = { energy_charge: Math.round(cy * 0.089 * 100) / 100, base_charge: 4.26, delivery_charges: Math.round((cy * 0.0465 + 3.42) * 100) / 100, credit_or_fee: 0, taxes_and_fees: 0.62, total: 0 };
   const params = new URLSearchParams(location.search);
   if (params.get("theme") === "dark") document.body.classList.add("dark");
   const hass = {

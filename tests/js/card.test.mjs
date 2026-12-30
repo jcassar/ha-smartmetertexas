@@ -103,6 +103,21 @@ ok(el.tiles.innerHTML.includes("with $11.00 credit · 12.3¢/kWh"), "projection:
 card._data.cycle = { ...card._data.cycle, projected_credit_or_fee: 9.95, kwh_to_credit: null, breakdown: { ...card._data.cycle.breakdown, credit_or_fee: 9.95 } };
 card._render();
 ok(el.tiles.innerHTML.includes("with $9.95 minimum fee") && el.tiles.innerHTML.includes("Minimum fee $9.95"), "minimum fee");
+// Outdoor temperature: a line over each chart with its own scale, in the tooltips and the legend.
+card._data.temperature_unit = "°F";
+card._data.days = card._data.days.map((d, i) => ({ ...d, temp: i % 5 === 0 ? null : 50 + i }));
+card._data.hours["2026-12-27"] = card._data.hours["2026-12-27"].map(([h, k, e]) => [h, k, e, 40 + h]);
+card._render();
+ok(el.daily.innerHTML.includes('class="temp"') && el.daily.innerHTML.includes("outdoor temperature") && el.daily.innerHTML.includes("average"), "daily temperature line");
+ok((el.daily.innerHTML.match(/ M/g) || []).length === 0 && el.daily.innerHTML.includes("M") && el.daily.innerHTML.includes('class="ax tax"'), "temperature scale");
+ok(el.hourly.innerHTML.includes('class="temp"') && el.hourly.innerHTML.includes("· 60°F"), "hourly temperature");
+card._config = { ...card._config, show_temperature: false };
+card._render();
+ok(!el.daily.innerHTML.includes('class="temp"') && !el.hourly.innerHTML.includes('class="temp"'), "temperature turned off");
+card._config = { ...card._config, show_temperature: true };
+card._data.days = card._data.days.map((d) => ({ ...d, temp: null }));
+card._render();
+ok(!el.daily.innerHTML.includes('class="temp"') && !el.daily.innerHTML.includes("outdoor temperature"), "no temperature, no line");
 ok(el.tiles.innerHTML.includes("Projected") && el.tiles.innerHTML.includes(">760 <small>"), "projection");
 ok((el.daily.innerHTML.match(/class="b/g) || []).length === 7, "7 days in the daily chart");
 ok(el.hourly.innerHTML.includes("Sunday, December 27") && (el.hourly.innerHTML.match(/class="b"/g) || []).length === 24, "the picked day's 24 hours");

@@ -67,6 +67,18 @@ settled when a cycle has all its days (on its last hour), and the projection cou
 cycle's days follow the cycle's first day; the utility's real read dates move a day or two, so a cycle can differ
 from the bill by a day.
 
+## Outdoor temperature
+
+Optional, in the **Outdoor temperature** section:
+
+- **Zone (Open-Meteo)**: a zone at the property (Settings → Areas, labels & zones → Zones; make one if the property
+  is not home). The integration reads Open-Meteo's hourly temperatures for its location every 6 hours, back about
+  10 weeks; only the zone's latitude and longitude are sent, and no key or account is needed.
+- **Outdoor temperature sensor**: a temperature sensor at the property, used instead of the zone; its long-term
+  statistics give each hour's mean.
+
+The card draws it over its charts, and the cycle sensors get the heating and cooling degree days (base 65 °F).
+
 ## Change the plan or the cycle
 
 The integration's **Configure** button: the cycle's first day, the history's length and the plan. New prices count

@@ -19,6 +19,8 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -48,6 +50,8 @@ from .const import (
     CONF_OFFPEAK_START,
     CONF_OFFPEAK_WEEKENDS,
     CONF_TAX_PERCENT,
+    CONF_TEMPERATURE_ENTITY,
+    CONF_WEATHER_ZONE,
     TARIFF_KEYS,
     CONF_ESIID,
     CONF_METER,
@@ -119,6 +123,19 @@ def options_schema(current: Mapping[str, Any], currency: str, *, reprice: bool) 
             for key in keys
         }
         fields[vol.Required(name)] = section(vol.Schema(inner), {"collapsed": collapsed})
+    fields[vol.Required("weather")] = section(
+        vol.Schema(
+            {
+                vol.Optional(CONF_WEATHER_ZONE, description={"suggested_value": flat.get(CONF_WEATHER_ZONE)}): EntitySelector(
+                    EntitySelectorConfig(domain="zone")
+                ),
+                vol.Optional(
+                    CONF_TEMPERATURE_ENTITY, description={"suggested_value": flat.get(CONF_TEMPERATURE_ENTITY)}
+                ): EntitySelector(EntitySelectorConfig(domain="sensor", device_class="temperature")),
+            }
+        ),
+        {"collapsed": not (flat.get(CONF_WEATHER_ZONE) or flat.get(CONF_TEMPERATURE_ENTITY))},
+    )
     if reprice:
         fields[vol.Optional(CONF_REPRICE, default=False)] = BooleanSelector()
     return vol.Schema(fields)
@@ -142,6 +159,9 @@ def clean_options(user_input: Mapping[str, Any]) -> dict[str, Any]:
         CONF_CYCLE_DAY: int(flat[CONF_CYCLE_DAY]),
         CONF_BACKFILL_DAYS: int(flat[CONF_BACKFILL_DAYS]),
     }
+    for key in (CONF_WEATHER_ZONE, CONF_TEMPERATURE_ENTITY):
+        if flat.get(key):
+            out[key] = str(flat[key])
     for key in TARIFF_KEYS:
         value = flat.get(key)
         if key == CONF_OFFPEAK_WEEKENDS:

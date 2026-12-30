@@ -49,6 +49,10 @@ check against the bill. New prices count from then on, like a new contract, or f
 the billing cycle so far, and the cycle's projection at this pace, in kWh and dollars.
 [Sensors](https://github.com/jcassar/ha-smartmetertexas/blob/main/docs/entities.md)
 
+**🌡️ The weather beside it.** Pick a zone at the property (temperatures from Open-Meteo, free) or an outdoor
+temperature sensor: the card draws the temperature over the daily and hourly use, and the cycle sensors count its
+heating and cooling degree days, so a high bill and a cold week line up.
+
 **📈 A card.** The weeks, the cycle and the projection; a bar for each day (tap one for its 24 hours); estimated
 reads drawn lighter. It comes with the integration, and its visual editor sets everything. Give its dashboard the
 icon `smartmetertexas:logo` and the sidebar shows the integration's mark.
@@ -59,11 +63,12 @@ fresh read (Smart Meter Texas allows two an hour; the integration never asks on 
 
 ## Safe to try
 
-- **Free and open source.** GPL-3.0 licensed. Nothing is sent anywhere but Smart Meter Texas.
+- **Free and open source.** GPL-3.0 licensed. Nothing is sent anywhere but Smart Meter Texas, and Open-Meteo
+  (a zone's coordinates only) if you pick a zone for the temperature.
 - **Gentle with Smart Meter Texas.** One reading an hour, a few days at a time, and no on-demand meter reads
   unless you press the button.
 - **Private.** Your password stays in Home Assistant. The diagnostics download leaves out the account, the ESI ID,
-  the meter number and the property's name, and has no usage in it.
+  the meter number, the property's name and its zone, and has no usage in it.
 - **Easy to remove.** Delete the integration, and its device, entities, history and statistics go with it.
 
 > **This is not part of the Home Assistant project, and it is not made by Smart Meter Texas, ERCOT, any utility or

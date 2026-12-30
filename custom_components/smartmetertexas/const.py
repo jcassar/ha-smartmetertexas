@@ -42,6 +42,8 @@ TARIFF_KEYS = (
 )
 CONF_CYCLE_DAY = "cycle_day"  # the day of the month the billing cycle starts
 CONF_BACKFILL_DAYS = "backfill_days"  # how far back the history goes
+CONF_WEATHER_ZONE = "weather_zone"  # Open-Meteo's temperatures at this zone
+CONF_TEMPERATURE_ENTITY = "temperature_entity"  # or an outdoor temperature sensor's statistics
 CONF_REPRICE = "reprice_history"  # not kept: apply a new rate to the history already imported
 
 DEFAULT_ENERGY_RATE = 0.0
@@ -71,6 +73,12 @@ TOKEN_LIFETIME = timedelta(minutes=14)  # Smart Meter Texas' token lasts 15 minu
 # The card's data.
 CARD_DAYS = 62  # daily totals sent to the card
 CARD_HOURLY_DAYS = 14  # days with their 24 hours sent to the card
+
+# Outdoor temperature: read again this often, this many days back (Open-Meteo gives up to 92 past days).
+WEATHER_REFRESH = timedelta(hours=6)
+WEATHER_DAYS = 70
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+DEGREE_DAY_BASE_C = 18.333  # 65 °F, the usual base for heating and cooling degree days
 
 STORAGE_VERSION = 1
 

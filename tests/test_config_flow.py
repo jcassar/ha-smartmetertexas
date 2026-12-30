@@ -42,6 +42,7 @@ RATES = {
     "delivery": {},
     "off_peak": {},
     "usage": {},
+    "weather": {},
 }
 
 
@@ -176,13 +177,15 @@ async def test_options(hass: HomeAssistant, smt: FakeSmt, setup_integration: Moc
             "delivery": {CONF_DELIVERY_RATE: 0.05, CONF_DELIVERY_CHARGE: 4.9},
             "off_peak": {},
             "usage": {},
+            "weather": {"weather_zone": "zone.home"},
             CONF_REPRICE: True,
         },
     )
     await hass.async_block_till_done()
     assert entry.options[CONF_ENERGY_RATE] == 0.2 and entry.options[CONF_DELIVERY_CHARGE] == 4.9
     assert entry.options[CONF_OFFPEAK_START] == 0 and entry.options[CONF_OFFPEAK_WEEKENDS] is False
-    assert CONF_REPRICE not in entry.options
+    assert CONF_REPRICE not in entry.options and entry.options["weather_zone"] == "zone.home"
+    assert "temperature_entity" not in entry.options
     coordinator = entry.runtime_data.coordinator
     assert coordinator.tariff.energy_rate == 0.2
     # Repriced: every day already read costs the new prices, with the monthly charges' daily shares.
@@ -201,7 +204,9 @@ def _sectioned(options: dict) -> dict:
     """Kept options as the form sends them: the plan's fields in their sections."""
     from custom_components.smartmetertexas.config_flow import SECTIONS
 
-    out = {k: v for k, v in options.items() if not any(k in keys for _, _, keys in SECTIONS)}
+    weather = ("weather_zone", "temperature_entity")
+    out = {k: v for k, v in options.items() if k not in weather and not any(k in keys for _, _, keys in SECTIONS)}
     for name, _, keys in SECTIONS:
         out[name] = {k: options[k] for k in keys if k in options}
+    out["weather"] = {k: options[k] for k in weather if k in options}
     return out

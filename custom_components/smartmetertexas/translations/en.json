@@ -84,6 +84,18 @@
               "minimum_fee": "Added to a cycle of fewer kWh than below. 0 for none.",
               "minimum_kwh": "kWh in the cycle."
             }
+          },
+          "weather": {
+            "name": "Outdoor temperature",
+            "description": "Shows the outdoor temperature beside the use, and the cycle's heating and cooling degree days. Pick a temperature sensor at the property, or a zone: then Open-Meteo's temperatures for the zone's location are used (only its coordinates are sent).",
+            "data": {
+              "weather_zone": "Zone (Open-Meteo)",
+              "temperature_entity": "Outdoor temperature sensor"
+            },
+            "data_description": {
+              "weather_zone": "A zone at the property, for example one you made for it in Settings → Areas, labels & zones.",
+              "temperature_entity": "Used instead of the zone when picked: its long-term statistics."
+            }
           }
         }
       },
@@ -191,6 +203,18 @@
               "usage_credit_kwh": "kWh in the cycle.",
               "minimum_fee": "Added to a cycle of fewer kWh than below. 0 for none.",
               "minimum_kwh": "kWh in the cycle."
+            }
+          },
+          "weather": {
+            "name": "Outdoor temperature",
+            "description": "Shows the outdoor temperature beside the use, and the cycle's heating and cooling degree days. Pick a temperature sensor at the property, or a zone: then Open-Meteo's temperatures for the zone's location are used (only its coordinates are sent).",
+            "data": {
+              "weather_zone": "Zone (Open-Meteo)",
+              "temperature_entity": "Outdoor temperature sensor"
+            },
+            "data_description": {
+              "weather_zone": "A zone at the property, for example one you made for it in Settings → Areas, labels & zones.",
+              "temperature_entity": "Used instead of the zone when picked: its long-term statistics."
             }
           }
         }

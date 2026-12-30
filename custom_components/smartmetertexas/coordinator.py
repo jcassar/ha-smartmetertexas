@@ -22,6 +22,10 @@ from homeassistant.util import dt as dt_util
 
 from .api import MeterRead, SmtAuthError, SmtClient, SmtConnectionError, SmtError
 from .const import (
+    CONF_TEMPERATURE_ENTITY,
+    CONF_WEATHER_ZONE,
+    WEATHER_DAYS,
+    WEATHER_REFRESH,
     CONF_BACKFILL_DAYS,
     CONF_CYCLE_DAY,
     CONF_ESIID,
@@ -42,6 +46,7 @@ from .const import (
 )
 from .statistics import async_import_statistics
 from .tariff import Tariff
+from .weather import WeatherError, async_temperatures
 from .usage import UsageHistory
 
 
@@ -89,6 +94,8 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
         self.site: str = entry.data.get(CONF_NAME) or entry.title
         options = entry.options
         self.tariff = Tariff.from_options(options)
+        self.temperature_entity: str | None = options.get(CONF_TEMPERATURE_ENTITY) or None
+        self.weather_zone: str | None = options.get(CONF_WEATHER_ZONE) or None
         self.cycle_day = int(options.get(CONF_CYCLE_DAY, DEFAULT_CYCLE_DAY))
         self.backfill_days = int(options.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS))
         self.store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
@@ -159,6 +166,8 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
                 self._import(changed)
             await self.store.async_save(self.history.as_dict())
 
+        await self._async_weather(now)
+
         meter_read = self.data.meter_read if self.data else None
         try:
             latest = await self.client.async_latest_read(self.esiid)
@@ -173,12 +182,28 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
         if pending and fetched and error is None:
             LOGGER.debug("%s days read, %s still to read", fetched, pending)
         return SmtData(
-            summary=self.history.summary(self.cycle_day, self.priced),
+            summary=self.history.summary(self.cycle_day, self.priced, self.hass.config.units.temperature_unit),
             meter_read=meter_read,
             updated=now,
             fetched_days=fetched,
             pending_days=pending,
         )
+
+    async def _async_weather(self, now: datetime) -> None:
+        """Reads the outdoor temperatures again every few hours, when a sensor or a zone is picked."""
+        if not (self.temperature_entity or self.weather_zone):
+            return
+        if now.timestamp() - self.history.weather_fetched < WEATHER_REFRESH.total_seconds():
+            return
+        try:
+            temps = await async_temperatures(
+                self.hass, entity_id=self.temperature_entity, zone=self.weather_zone, now=now, days=WEATHER_DAYS
+            )
+        except (WeatherError, HomeAssistantError) as err:
+            LOGGER.debug("No outdoor temperatures: %s", err)
+            return
+        self.history.merge_temps(temps, now)
+        await self.store.async_save(self.history.as_dict())
 
     async def async_request_meter_read(self) -> MeterRead:
         """Asks the meter for a read now (at most one every 30 minutes; Smart Meter Texas allows 2 an hour, 24 a

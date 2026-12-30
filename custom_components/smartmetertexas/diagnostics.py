@@ -13,10 +13,10 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_ESIID, CONF_METER, CONF_NAME
+from .const import CONF_ESIID, CONF_METER, CONF_NAME, CONF_TEMPERATURE_ENTITY, CONF_WEATHER_ZONE
 from .coordinator import SmtConfigEntry
 
-TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_ESIID, CONF_METER, CONF_NAME}
+TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_ESIID, CONF_METER, CONF_NAME, CONF_WEATHER_ZONE, CONF_TEMPERATURE_ENTITY}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SmtConfigEntry) -> dict[str, Any]:
@@ -28,7 +28,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SmtConf
     summary = data.summary if data else {}
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), TO_REDACT),
         "last_update_success": coordinator.last_update_success,
         "history": {
             "hours": len(history.hours),
@@ -39,6 +39,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SmtConf
             "latest_day": summary.get("latest_day"),
             "data_through": summary.get("data_through"),
             "has_surplus": history.has_surplus,
+            "settled_cycles": len(history.adjustments),
+            "temperature_hours": len(history.temps),
         },
         "fetched_days": data.fetched_days if data else None,
         "pending_days": data.pending_days if data else None,

@@ -13,7 +13,9 @@ The **Smart Meter Texas** card comes with the integration: no resource to add. E
 - **Billing cycle, Projected**: the cycle so far (day *n* of *N*) and where it ends at this pace, with the credit or
   minimum fee it would get and the average price per kWh. Below them, the cycle's charges as the bill will list them,
   and how many kWh are left to the credit.
-- **Daily use**: a bar per day; estimated reads are lighter. Tap a day for its 24 hours below.
+- **Daily use**: a bar per day; estimated reads are lighter. Tap a day for its 24 hours below. With an outdoor
+  temperature (a zone or a sensor in the integration's settings), an orange line shows each day's average, and each
+  hour's below, on the scale at the right.
 - The footer: how recent the data is, the meter's latest reading, and how much history is still being read.
 
 ## Options
@@ -27,6 +29,7 @@ show_summary: true   # optional: the weeks, the cycle and the projection
 show_daily: true     # optional: the daily chart
 show_hourly: true    # optional: the hours of the day picked in the daily chart
 show_cost: true      # optional: the costs (when the integration has prices)
+show_temperature: true # optional: the outdoor temperature (when the integration has one)
 ```
 
 ## A dashboard of its own
@@ -35,6 +38,7 @@ Settings → Dashboards → **Add dashboard** → *New dashboard from scratch*, 
 the integration's mark in the sidebar. Add the card in a *Panel* view, or beside a statistics graph of
 *<property> consumption*.
 
-The colors follow the theme; `--smt-bar-color` and `--smt-selected-color` change the bars' colors from a theme.
+The colors follow the theme; `--smt-bar-color`, `--smt-selected-color` and `--smt-temperature-color` change them
+from a theme.
 
 [← Back to the README](../README.md)
