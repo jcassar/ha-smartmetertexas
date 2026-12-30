@@ -9,6 +9,8 @@
  *   show_daily: true      # optional: the daily chart
  *   show_hourly: true     # optional: the hours of the day picked in the daily chart
  *   show_temperature: true # optional: the outdoor temperature over the charts (when the integration has it)
+ *   show_typical: true    # optional: the typical weekday or weekend over the hours (last 4 weeks)
+ *   show_months: true     # optional: the last 13 months, this month against last month and last year
  *   show_cost: true       # optional: the costs (when the integration has prices)
  *
  * Everything can be set in the card's visual editor (smartmetertexas-card-editor, below); YAML works as well.
@@ -58,7 +60,7 @@ function smtHourLabel(h) {
 }
 
 /** A bar chart as SVG. bars: [{value, label, key, estimated, title}]; the bar whose key is selected is green. */
-function smtBars(bars, { selected = null, height = 140, unit = "kWh", labelEvery = 1, clickable = false, tempUnit = "" } = {}) {
+function smtBars(bars, { selected = null, height = 140, unit = "kWh", labelEvery = 1, clickable = false, tempUnit = "", typical = null } = {}) {
   const n = bars.length;
   if (!n) return "";
   const temps = bars.map((b) => (Number.isFinite(b.temp) ? b.temp : null));
@@ -68,7 +70,7 @@ function smtBars(bars, { selected = null, height = 140, unit = "kWh", labelEvery
   const top = 8;
   const bottom = 20;
   const plotH = height - top - bottom;
-  const max = smtNiceMax(Math.max(0, ...bars.map((b) => Number(b.value) || 0)));
+  const max = smtNiceMax(Math.max(0, ...bars.map((b) => Number(b.value) || 0), ...(typical || []).map((v) => Number(v) || 0)));
   const slot = (W - left) / n;
   const bw = Math.max(1, slot * 0.72);
   const y = (v) => top + plotH - (Math.max(0, v) / max) * plotH;
@@ -94,6 +96,14 @@ function smtBars(bars, { selected = null, height = 140, unit = "kWh", labelEvery
       out += `<text class="ax" x="${(left + i * slot + slot / 2).toFixed(1)}" y="${height - 5}" text-anchor="middle">${smtEsc(b.label)}</text>`;
     }
   });
+  if (typical && typical.some((v) => Number.isFinite(v))) {
+    let path = "";
+    typical.forEach((v, i) => {
+      if (!Number.isFinite(v)) return;
+      path += `${path && Number.isFinite(typical[i - 1]) ? "L" : "M"}${(left + i * slot + slot / 2).toFixed(1)},${y(v).toFixed(1)}`;
+    });
+    out += `<path class="typ" d="${path}" fill="none" stroke="var(--secondary-text-color)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`;
+  }
   if (withTemp) out += smtTempLine(temps, { left, slot, top, plotH, W, unit: tempUnit });
   return `${out.replace(`viewBox="0 0 ${W} `, `viewBox="0 0 ${withTemp ? 600 : W} `)}</svg>`;
 }
@@ -147,6 +157,8 @@ class SmartMeterTexasCard extends HTMLElement {
       show_daily: config.show_daily !== false,
       show_hourly: config.show_hourly !== false,
       show_temperature: config.show_temperature !== false,
+      show_typical: config.show_typical !== false,
+      show_months: config.show_months !== false,
       show_cost: config.show_cost !== false,
     };
     if (previous && previous.entry !== config.entry) this._resubscribe();
@@ -253,6 +265,7 @@ class SmartMeterTexasCard extends HTMLElement {
         .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 8px; background: ${SMT_COLORS.bar}; }
         .legend i.est { opacity: 0.45; }
         .legend i.sel { background: ${SMT_COLORS.selected}; }
+        .legend i.typ { background: none; border-top: 2px dashed var(--secondary-text-color); height: 0; border-radius: 0; vertical-align: 3px; }
         .legend i.tmp { background: ${SMT_COLORS.temp}; height: 3px; vertical-align: 3px; }
         .muted { color: var(--secondary-text-color); }
         .empty { padding: 16px; text-align: center; color: var(--secondary-text-color); }
@@ -264,6 +277,7 @@ class SmartMeterTexasCard extends HTMLElement {
         <div class="tiles" hidden></div>
         <div class="daily" hidden></div>
         <div class="hourly" hidden></div>
+        <div class="months" hidden></div>
         <div class="foot"></div>
       </ha-card>`;
     this._el = {
@@ -272,6 +286,7 @@ class SmartMeterTexasCard extends HTMLElement {
       tiles: root.querySelector(".tiles"),
       daily: root.querySelector(".daily"),
       hourly: root.querySelector(".hourly"),
+      months: root.querySelector(".months"),
       foot: root.querySelector(".foot"),
     };
     root.addEventListener("click", (ev) => {
@@ -297,12 +312,12 @@ class SmartMeterTexasCard extends HTMLElement {
     el.error.textContent = error;
     el.error.hidden = !error;
     if (!data) {
-      el.tiles.hidden = el.daily.hidden = el.hourly.hidden = true;
+      el.tiles.hidden = el.daily.hidden = el.hourly.hidden = el.months.hidden = true;
       el.foot.textContent = this._error ? "" : "Loading…";
       return;
     }
     if (!data.latest_day) {
-      el.tiles.hidden = el.hourly.hidden = true;
+      el.tiles.hidden = el.hourly.hidden = el.months.hidden = true;
       el.daily.hidden = false;
       el.daily.innerHTML = `<div class="empty">No usage yet: Smart Meter Texas posts each day about a day later. The history is being read.</div>`;
       el.foot.textContent = this._footer();
@@ -311,7 +326,48 @@ class SmartMeterTexasCard extends HTMLElement {
     this._renderTiles();
     this._renderDaily();
     this._renderHourly();
+    this._renderMonths();
     el.foot.textContent = this._footer();
+  }
+
+  // The last 13 calendar months, this month against the same days last month and last year.
+  _renderMonths() {
+    const el = this._el;
+    const months = this._data.months || [];
+    el.months.hidden = !this._config.show_months || months.filter((m) => m.kwh !== null).length < 2;
+    if (el.months.hidden) return;
+    const label = (iso, opts) => {
+      const [y, m] = iso.split("-").map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString(this._locale(), opts);
+    };
+    const byMonth = Object.fromEntries(months.map((m) => [m.month, m]));
+    const bars = months.map((m) => {
+      const [y, mo] = m.month.split("-").map(Number);
+      const before = byMonth[`${y - 1}-${String(mo).padStart(2, "0")}`];
+      const money = this._money(m.cost);
+      const partial = m.kwh !== null && m.days_with_data < m.days;
+      return {
+        value: m.kwh,
+        estimated: partial,
+        label: label(m.month, { month: "narrow" }),
+        title: `${label(m.month, { month: "long", year: "numeric" })}: ${
+          m.kwh === null ? "no data" : `${this._kwh(m.kwh)} kWh${money ? ` · ${money}` : ""}${partial ? ` (${m.days_with_data} of ${m.days} days)` : ""}`
+        }${before && before.kwh !== null && !partial ? ` · ${this._kwh(before.kwh)} kWh a year before` : ""}`,
+      };
+    });
+    const mo = this._data.month || {};
+    const vs = [];
+    const pct = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+    const lm = mo.last_month_kwh != null ? pct(mo.kwh, mo.last_month_kwh) : null;
+    const ly = mo.last_year_kwh != null ? pct(mo.kwh, mo.last_year_kwh) : null;
+    const arrow = (p) => `<span class="${p > 0 ? "up" : "down"}">${p > 0 ? "▲" : "▼"}${Math.abs(p)}%</span>`;
+    if (lm) vs.push(`${arrow(lm)} vs last month`);
+    if (ly) vs.push(`${arrow(ly)} vs last year`);
+    el.months.innerHTML = `<h3><span>Months</span><span class="muted">${
+      mo.kwh != null ? `This month ${this._kwh(mo.kwh)} kWh${vs.length ? ` · ${vs.join(" · ")}` : ""}` : "kWh"
+    }</span></h3>
+      <div class="chartwrap">${smtBars(bars, { height: 120 })}</div>
+      ${vs.length ? `<div class="legend">Against the same days of last month and of last year.</div>` : ""}`;
   }
 
   _money(v) {
@@ -365,7 +421,7 @@ class SmartMeterTexasCard extends HTMLElement {
     el.tiles.innerHTML = [
       tile("Last week", lw.kwh, lw.cost, this._range(lw.start, lw.end)),
       tile("This week", tw.kwh, tw.cost, `${this._range(tw.start, tw.end)}${twDays && twDays < 7 ? ` · ${twDays} of 7 days` : ""}`, "", trend),
-      tile("Billing cycle", cy.kwh, cy.cost, `${this._range(cy.start, d.latest_day)} · ${
+      tile("Billing cycle", cy.kwh, cy.cost, `${this._range(cy.start, d.latest_day)}${this._lastYear(cy)} · ${
         cy.days_with_data != null && cy.days_with_data < cy.days_elapsed
           ? `${cy.days_with_data} of ${cy.days_elapsed} days read`
           : `day ${cy.days_elapsed ?? "?"} of ${cy.days ?? "?"}`
@@ -373,6 +429,13 @@ class SmartMeterTexasCard extends HTMLElement {
       tile("Projected", cy.projected_kwh, cy.projected_cost, this._projectedNote(cy, d), "proj"),
       this._billLine(cy),
     ].join("");
+  }
+
+  // The cycle so far against the same days last year.
+  _lastYear(cy) {
+    if (!(cy.last_year_kwh > 0) || cy.kwh === null || cy.kwh === undefined) return "";
+    const pct = Math.round(((cy.kwh - cy.last_year_kwh) / cy.last_year_kwh) * 100);
+    return pct === 0 ? " · same as last year" : ` · ${pct > 0 ? "+" : "−"}${Math.abs(pct)}% vs last year`;
   }
 
   // The projection's caption: the range, then the credit or fee it counts and the average price, when priced.
@@ -448,9 +511,12 @@ class SmartMeterTexasCard extends HTMLElement {
       }`,
     }));
     const money = this._money(day.cost);
+    const weekday = date ? date.getDay() : 1;
+    const typical = c.show_typical ? this._data.typical?.[weekday === 0 || weekday === 6 ? "weekend" : "weekday"] || null : null;
     el.hourly.innerHTML = `<h3><span>${smtEsc(date ? date.toLocaleDateString(this._locale(), { weekday: "long", month: "long", day: "numeric" }) : this._day)}</span>
       <span class="muted">${this._kwh(day.kwh)} kWh${money ? ` · ${smtEsc(money)}` : ""}</span></h3>
-      <div class="chartwrap">${smtBars(bars, { height: 130, tempUnit: this._data.temperature_unit || "" }).replace('class="chart"', 'class="chart hourly"')}</div>`;
+      <div class="chartwrap">${smtBars(bars, { height: 130, tempUnit: this._data.temperature_unit || "", typical }).replace('class="chart"', 'class="chart hourly"')}</div>
+      ${typical ? `<div class="legend"><i class="typ"></i>typical ${weekday === 0 || weekday === 6 ? "weekend" : "weekday"} (last 4 weeks)</div>` : ""}`;
   }
 
   _footer() {
@@ -495,6 +561,8 @@ const SMT_LABELS = {
   show_hourly: "Show the hours of a day",
   show_cost: "Show the costs",
   show_temperature: "Show the outdoor temperature",
+  show_typical: "Show the typical day on the hours",
+  show_months: "Show the months",
 };
 const SMT_HELPERS = {
   title: "Empty for the meter's name.",
@@ -548,6 +616,8 @@ class SmartMeterTexasCardEditor extends HTMLElement {
           { name: "show_hourly", selector: { boolean: {} } },
           { name: "show_cost", selector: { boolean: {} } },
           { name: "show_temperature", selector: { boolean: {} } },
+          { name: "show_typical", selector: { boolean: {} } },
+          { name: "show_months", selector: { boolean: {} } },
         ],
       },
     );
@@ -578,13 +648,15 @@ class SmartMeterTexasCardEditor extends HTMLElement {
       show_hourly: c.show_hourly !== false,
       show_cost: c.show_cost !== false,
       show_temperature: c.show_temperature !== false,
+      show_typical: c.show_typical !== false,
+      show_months: c.show_months !== false,
     };
   }
 
   _changed(value) {
     const config = { ...this._config, ...value };
     // Defaults are left out, so the YAML stays short.
-    for (const key of ["show_summary", "show_daily", "show_hourly", "show_cost", "show_temperature"]) {
+    for (const key of ["show_summary", "show_daily", "show_hourly", "show_cost", "show_temperature", "show_typical", "show_months"]) {
       if (config[key] !== false) delete config[key];
     }
     if (!value.entry || (this._entries || []).length < 2) delete config.entry;

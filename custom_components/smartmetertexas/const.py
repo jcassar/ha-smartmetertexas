@@ -73,6 +73,8 @@ TOKEN_LIFETIME = timedelta(minutes=14)  # Smart Meter Texas' token lasts 15 minu
 # The card's data.
 CARD_DAYS = 62  # daily totals sent to the card
 CARD_HOURLY_DAYS = 14  # days with their 24 hours sent to the card
+MONTHS_SHOWN = 13  # calendar months in the card's months chart: this one and the same one last year
+TYPICAL_DAYS = 28  # the typical day: each hour's average over this many days
 
 # Outdoor temperature: read again this often, this many days back (Open-Meteo gives up to 92 past days).
 WEATHER_REFRESH = timedelta(hours=6)

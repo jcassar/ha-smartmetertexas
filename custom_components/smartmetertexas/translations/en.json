@@ -272,6 +272,18 @@
       },
       "average_price": {
         "name": "Average price"
+      },
+      "month_energy": {
+        "name": "This month energy"
+      },
+      "month_cost": {
+        "name": "This month cost"
+      },
+      "last_month_energy": {
+        "name": "Last month energy"
+      },
+      "last_month_cost": {
+        "name": "Last month cost"
       }
     }
   },

@@ -21,10 +21,12 @@ old. Deleting the integration deletes them.
 | Sensor | Unit | Attributes |
 |---|---|---|
 | Latest day energy, Latest day cost | kWh, $ | `date`, `complete` (every 15 minutes in) |
-| This week energy, This week cost | kWh, $ | `start` (the Sunday), `end` (the latest day) |
+| This week energy, This week cost | kWh, $ | `start` (the Sunday), `end` (the latest day), `last_year_kwh` (the same days 52 weeks before) |
 | Last week energy, Last week cost | kWh, $ | `start`, `end` |
-| Billing cycle energy, Billing cycle cost | kWh, $ | `start`, `end`, `days`, `days_elapsed`, `days_with_data`, `kwh_to_credit`, with an outdoor temperature `heating_degree_days` and `cooling_degree_days` (°F days, base 65 °F); the cost: its charges so far, as for the last cycle |
+| Billing cycle energy, Billing cycle cost | kWh, $ | `start`, `end`, `days`, `days_elapsed`, `days_with_data`, `kwh_to_credit`, `last_year_kwh` (the same days last year), with an outdoor temperature `heating_degree_days` and `cooling_degree_days` (°F days, base 65 °F); the cost: its charges so far, as for the last cycle |
 | Projected cycle energy, Projected cycle cost | kWh, $ | the cycle so far ÷ its days with data × the cycle's days; the cost with the credit or fee for that kWh (`projected_credit_or_fee`) |
+| This month energy, This month cost | kWh, $ | `start`, `end`, `days_with_data`; `last_month_kwh` and `last_year_kwh`: the same days of last month and of last year, when they have every day |
+| Last month energy, Last month cost | kWh, $ | `month`, `days`, `days_with_data` |
 | Last cycle energy, Last cycle cost | kWh, $ | `start`, `end`, `days`, `days_with_data`, `complete`; the cost's charges as the bill lists them: `energy_charge`, `base_charge`, `delivery_charges`, `credit_or_fee`, `taxes_and_fees`, `total` |
 | Average price | $/kWh | the projected cycle cost ÷ its projected kWh, like the EFL's average price |
 | Meter reading | kWh | `read_at`: the meter's register at its latest on-demand read |

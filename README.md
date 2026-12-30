@@ -53,6 +53,10 @@ the billing cycle so far, and the cycle's projection at this pace, in kWh and do
 temperature sensor: the card draws the temperature over the daily and hourly use, and the cycle sensors count its
 heating and cooling degree days, so a high bill and a cold week line up.
 
+**📆 Over time.** This month and last month, the last 13 months side by side, this month and the billing cycle
+against the same days last year, and the typical weekday or weekend from the last 4 weeks drawn over any day's
+hours, so an odd day stands out.
+
 **📈 A card.** The weeks, the cycle and the projection; a bar for each day (tap one for its 24 hours); estimated
 reads drawn lighter. It comes with the integration, and its visual editor sets everything. Give its dashboard the
 icon `smartmetertexas:logo` and the sidebar shows the integration's mark.

@@ -20,6 +20,8 @@ from .const import (
     CARD_DAYS,
     CARD_HOURLY_DAYS,
     DEGREE_DAY_BASE_C,
+    MONTHS_SHOWN,
+    TYPICAL_DAYS,
     MAX_BACKFILL_DAYS,
     RECENT_DAYS,
     REFRESH_RECENT,
@@ -381,6 +383,96 @@ class UsageHistory:
             "total": round(before_tax + taxes, 2),
         }
 
+    def _comparisons(
+        self, daily: dict[date, Hour], latest: date, c_start: date, cost: Any
+    ) -> dict[str, Any]:
+        """Calendar months, this month and the cycle against the same days before, and the typical day's hours."""
+
+        def span(first: date, last: date) -> tuple[float | None, float, int]:
+            days = [daily[d] for d in daily if first <= d <= last]
+            if not days:
+                return None, 0.0, 0
+            return round(sum(d.kwh for d in days), 3), sum(d.cost for d in days), len(days)
+
+        def year_back(d: date) -> date:
+            try:
+                return d.replace(year=d.year - 1)
+            except ValueError:  # February 29th
+                return d.replace(year=d.year - 1, day=28)
+
+        def month_back(d: date) -> date:
+            y, m = (d.year, d.month - 1) if d.month > 1 else (d.year - 1, 12)
+            return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+        months: list[dict[str, Any]] = []
+        first = min(daily)
+        y, m = latest.year, latest.month
+        for _ in range(MONTHS_SHOWN):
+            m_first = date(y, m, 1)
+            m_last = date(y, m, calendar.monthrange(y, m)[1])
+            if m_last < first:
+                break
+            kwh, c, with_data = span(m_first, m_last)
+            months.append({
+                "month": f"{y:04d}-{m:02d}",
+                "kwh": kwh,
+                "cost": cost(c) if kwh is not None else None,
+                "days_with_data": with_data,
+                "days": (m_last - m_first).days + 1,
+            })
+            y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+        months.reverse()
+
+        m_first = latest.replace(day=1)
+        kwh, c, with_data = span(m_first, latest)
+        prev_kwh, _, prev_n = span(month_back(m_first), month_back(latest))
+        ly_kwh, _, ly_n = span(year_back(m_first), year_back(latest))
+        n = (latest - m_first).days + 1
+        month = {
+            "start": m_first.isoformat(),
+            "end": latest.isoformat(),
+            "kwh": kwh,
+            "cost": cost(c) if kwh is not None else None,
+            "days_with_data": with_data,
+            # The same days last month and last year, when they have every day too.
+            "last_month_kwh": prev_kwh if prev_n == n and with_data == n else None,
+            "last_year_kwh": ly_kwh if ly_n == n and with_data == n else None,
+        }
+        c_kwh, _, c_n = span(c_start, latest)
+        cy_kwh, _, cy_n = span(year_back(c_start), year_back(latest))
+        cycle_last_year = cy_kwh if c_n and cy_n == c_n == (latest - c_start).days + 1 else None
+        w_start = week_start(latest)
+        wy_kwh, _, wy_n = span(w_start - timedelta(days=364), latest - timedelta(days=364))
+        week_last_year = wy_kwh if wy_n == (latest - w_start).days + 1 else None
+
+        # The typical day: each hour's average over the last 4 weeks' complete days, weekdays and weekends apart.
+        sums: dict[str, list[list[float]]] = {"weekday": [[] for _ in range(24)], "weekend": [[] for _ in range(24)]}
+        counted = {"weekday": 0, "weekend": 0}
+        for back in range(1, TYPICAL_DAYS + 1):
+            d = latest - timedelta(days=back)
+            if d not in daily or daily[d].reads < expected_intervals(d):
+                continue
+            kind = "weekend" if d.weekday() >= 5 else "weekday"
+            counted[kind] += 1
+            t, end = local_day_bounds(d)
+            while t < end:
+                h = self.hours.get(int(t.timestamp()))
+                if h is not None:
+                    sums[kind][t.astimezone(SMT_TZ).hour].append(h.kwh)
+                t += HOUR
+        typical = {
+            kind: [round(sum(v) / len(v), 3) if v else None for v in hours]
+            for kind, hours in sums.items()
+            if counted[kind] >= 3  # a typical day out of at least 3 days
+        }
+        return {
+            "months": months,
+            "month": month,
+            "cycle_last_year_kwh": cycle_last_year,
+            "week_last_year_kwh": week_last_year,
+            "typical": typical,
+        }
+
     def summary(self, cycle_day: int, priced: bool, temp_unit: str = "°C") -> dict[str, Any]:
         """The latest day, this week and last week, the billing cycle and its projection, and the card's days and
         hours. Costs are None when no rate is set."""
@@ -475,7 +567,10 @@ class UsageHistory:
                 ])
                 t += HOUR
             hours[d.isoformat()] = row
+        comparisons = self._comparisons(daily, latest, c_start, cost)
+        last_month = comparisons["months"][-2] if len(comparisons["months"]) > 1 else None
         return {
+            **comparisons,
             "priced": priced,
             "rate": self.rate if priced else None,
             "latest_day": latest.isoformat(),
@@ -483,7 +578,14 @@ class UsageHistory:
             "latest_day_cost": cost(daily[latest].cost),
             "latest_day_complete": daily[latest].reads >= expected_intervals(latest),
             "data_through": data_through.isoformat(),
-            "this_week": {"start": this_week.isoformat(), "end": latest.isoformat(), "kwh": tw_kwh, "cost": cost(tw_cost)},
+            "this_week": {
+                "start": this_week.isoformat(),
+                "end": latest.isoformat(),
+                "kwh": tw_kwh,
+                "cost": cost(tw_cost),
+                "last_year_kwh": comparisons["week_last_year_kwh"],
+            },
+            "last_month": last_month,
             "last_week": {
                 "start": last_week.isoformat(),
                 "end": (this_week - timedelta(days=1)).isoformat(),
@@ -501,6 +603,7 @@ class UsageHistory:
                 "projected_kwh": projected_kwh,
                 "projected_cost": projected_cost,
                 "projected_credit_or_fee": round(projected_adj, 2) if priced and with_data else None,
+                "last_year_kwh": comparisons["cycle_last_year_kwh"],
                 "kwh_to_credit": (
                     round(max(plan.credit_kwh - c_kwh, 0), 1) if plan.credit and priced else None
                 ),

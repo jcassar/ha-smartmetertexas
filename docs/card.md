@@ -16,6 +16,10 @@ The **Smart Meter Texas** card comes with the integration: no resource to add. E
 - **Daily use**: a bar per day; estimated reads are lighter. Tap a day for its 24 hours below. With an outdoor
   temperature (a zone or a sensor in the integration's settings), an orange line shows each day's average, and each
   hour's below, on the scale at the right.
+- **The hours** of the day picked, with the typical weekday or weekend (each hour's average over the last 4 weeks)
+  as a dashed line.
+- **Months**: the last 13 calendar months (this one lighter while it runs), and this month against the same days
+  of last month and of last year. The billing cycle's tile says how it compares with the same days last year.
 - The footer: how recent the data is, the meter's latest reading, and how much history is still being read.
 
 ## Options
@@ -30,6 +34,8 @@ show_daily: true     # optional: the daily chart
 show_hourly: true    # optional: the hours of the day picked in the daily chart
 show_cost: true      # optional: the costs (when the integration has prices)
 show_temperature: true # optional: the outdoor temperature (when the integration has one)
+show_typical: true   # optional: the typical weekday or weekend over the hours
+show_months: true    # optional: the last 13 months
 ```
 
 ## A dashboard of its own

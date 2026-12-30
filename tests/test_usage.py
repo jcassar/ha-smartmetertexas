@@ -19,7 +19,7 @@ from custom_components.smartmetertexas.usage import (
     week_start,
 )
 
-from .conftest import reads_for
+from .conftest import hour_kwh, reads_for
 
 NOW = datetime(2026, 12, 28, 18, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 12, 28)
@@ -78,7 +78,9 @@ def test_apply_summary_and_storage() -> None:
     s = h.summary(5, True)
     assert s["latest_day"] == "2026-12-27" and s["latest_day_kwh"] == 24.5
     assert s["latest_day_cost"] == round(24.5 * 0.15 + 1.0, 2)  # $31 a month in December: $1 a day
-    assert s["this_week"] == {"start": "2026-12-27", "end": "2026-12-27", "kwh": 24.5, "cost": round(24.5 * 0.15 + 1, 2)}
+    assert s["this_week"] == {
+        "start": "2026-12-27", "end": "2026-12-27", "kwh": 24.5, "cost": round(24.5 * 0.15 + 1, 2), "last_year_kwh": None,
+    }
     assert s["last_week"]["kwh"] == 24.5 * 7 and s["last_week"]["start"] == "2026-12-20"
     cycle = s["cycle"]
     assert (cycle["start"], cycle["end"], cycle["days"], cycle["days_elapsed"]) == ("2026-12-05", "2027-01-04", 31, 23)
@@ -123,3 +125,42 @@ def test_surplus_reprice_and_prune() -> None:
     assert h.hours == {} and round(h.pruned.kwh, 3) == 24.5 and h.days == {}
     before, after = h.series_from(datetime(2026, 1, 1, tzinfo=timezone.utc))
     assert after == [] and round(before.kwh, 3) == 24.5 and h.has_surplus
+
+
+def test_comparisons_over_time() -> None:
+    h = UsageHistory()
+    day = date(2025, 11, 1)
+    while day <= date(2026, 12, 27):
+        h.apply_day(day_reads(day), NOW)
+        day += timedelta(days=1)
+    s = h.summary(5, False)
+    months = s["months"]
+    assert len(months) == 13 and months[0]["month"] == "2025-12" and months[-1]["month"] == "2026-12"
+    assert months[-1] == {"month": "2026-12", "kwh": 24.5 * 27, "cost": None, "days_with_data": 27, "days": 31}
+    assert s["last_month"]["month"] == "2026-11" and s["last_month"]["kwh"] == 24.5 * 30
+    month = s["month"]
+    assert month["start"] == "2026-12-01" and month["kwh"] == 24.5 * 27
+    assert month["last_month_kwh"] == 24.5 * 27 and month["last_year_kwh"] == 24.5 * 27
+    assert s["cycle"]["last_year_kwh"] == 24.5 * 23  # Dec 5 to 27, a year before
+    assert s["this_week"]["last_year_kwh"] == 24.5  # the week so far is one Sunday
+    assert set(s["typical"]) == {"weekday", "weekend"}
+    assert s["typical"]["weekday"][20] == hour_kwh(20) and s["typical"]["weekend"][3] == hour_kwh(3)
+
+    # A short history: no year before, a month missing a day compares with nothing.
+    short = UsageHistory()
+    for d in (1, 2, 4, 5):
+        short.apply_day(day_reads(date(2026, 12, d)), NOW)
+    s = short.summary(1, False)
+    assert len(s["months"]) == 1 and s["last_month"] is None
+    assert s["month"]["last_month_kwh"] is None and s["month"]["last_year_kwh"] is None
+    assert s["cycle"]["last_year_kwh"] is None and s["this_week"]["last_year_kwh"] is None
+    assert set(s["typical"]) == {"weekday"}  # 3 weekdays read; one Saturday is not enough
+
+
+def test_year_back_on_february_29() -> None:
+    h = UsageHistory()
+    for d in (date(2027, 2, 28), date(2028, 2, 1), date(2028, 2, 29)):
+        h.apply_day(day_reads(d), NOW)
+    s = h.summary(29, False)
+    assert s["latest_day"] == "2028-02-29" and s["cycle"]["start"] == "2028-02-29"
+    assert s["cycle"]["last_year_kwh"] == 24.5  # the 28th of February 2027

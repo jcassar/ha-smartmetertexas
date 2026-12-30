@@ -60,6 +60,20 @@
       projected_kwh: Math.round((cy / 22) * 31 * 10) / 10, projected_cost: (cy / 22) * 31 * rate },
     days, hours, temperature_unit: "°F", average_price: 0.1468,
   };
+  // Made-up months: more in summer (air conditioning), this December so far.
+  const seasonal = [520, 430, 380, 360, 470, 690, 880, 930, 760, 520, 410, 420, 0];
+  data.months = seasonal.map((kwh, i) => {
+    const m = new Date(2025, 11 + i, 1);
+    const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    const last = i === seasonal.length - 1;
+    return { month: iso(m).slice(0, 7), kwh: last ? Math.round(sum("2026-12-01", "2026-12-26")) : kwh, cost: null, days_with_data: last ? 26 : days, days };
+  });
+  data.month = { start: "2026-12-01", end: "2026-12-26", kwh: data.months[12].kwh, last_month_kwh: Math.round(data.months[12].kwh * 1.07), last_year_kwh: Math.round(data.months[12].kwh * 0.94) };
+  data.cycle.last_year_kwh = Math.round(cy * 0.95);
+  data.typical = {
+    weekday: Array.from({ length: 24 }, (_, h) => Math.round(hourKwh(40, h) * 0.95 * 1000) / 1000),
+    weekend: Array.from({ length: 24 }, (_, h) => Math.round((hourKwh(40, h) + (h >= 10 && h <= 15 ? 0.2 : 0)) * 1000) / 1000),
+  };
   data.cycle.projected_credit_or_fee = 0;
   data.cycle.breakdown = { energy_charge: Math.round(cy * 0.089 * 100) / 100, base_charge: 4.26, delivery_charges: Math.round((cy * 0.0465 + 3.42) * 100) / 100, credit_or_fee: 0, taxes_and_fees: 0.62, total: 0 };
   const params = new URLSearchParams(location.search);

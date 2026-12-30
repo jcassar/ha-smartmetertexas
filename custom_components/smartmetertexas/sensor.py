@@ -59,7 +59,7 @@ def _attrs(*path: str, with_breakdown: bool = False) -> Callable[[SmtData], dict
 
 ATTR_KEYS = (
     "start", "end", "days", "days_elapsed", "days_with_data", "complete", "projected_credit_or_fee", "kwh_to_credit",
-    "heating_degree_days", "cooling_degree_days",
+    "heating_degree_days", "cooling_degree_days", "last_year_kwh", "last_month_kwh", "month",
 )
 
 
@@ -132,6 +132,10 @@ SENSORS: tuple[SmtSensorDescription, ...] = (
     _cost("cycle_cost", _get("cycle", "cost"), _attrs("cycle", with_breakdown=True)),
     _energy("projected_energy", _get("cycle", "projected_kwh"), _attrs("cycle")),
     _cost("projected_cost", _get("cycle", "projected_cost"), _attrs("cycle")),
+    _energy("month_energy", _get("month", "kwh"), _attrs("month")),
+    _cost("month_cost", _get("month", "cost"), _attrs("month")),
+    _energy("last_month_energy", _get("last_month", "kwh"), _attrs("last_month")),
+    _cost("last_month_cost", _get("last_month", "cost"), _attrs("last_month")),
     _energy("last_cycle_energy", _get("last_cycle", "kwh"), _attrs("last_cycle")),
     _cost("last_cycle_cost", _get("last_cycle", "cost"), _attrs("last_cycle", with_breakdown=True)),
     SmtSensorDescription(

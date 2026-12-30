@@ -118,6 +118,42 @@ card._config = { ...card._config, show_temperature: true };
 card._data.days = card._data.days.map((d) => ({ ...d, temp: null }));
 card._render();
 ok(!el.daily.innerHTML.includes('class="temp"') && !el.daily.innerHTML.includes("outdoor temperature"), "no temperature, no line");
+// Comparisons: the months, this month against before, the cycle against last year, the typical day.
+card._data.months = [
+  { month: "2025-12", kwh: 300, cost: 40, days_with_data: 31, days: 31 },
+  { month: "2026-01", kwh: null, cost: null, days_with_data: 0, days: 31 },
+  { month: "2026-11", kwh: 250, cost: 35, days_with_data: 30, days: 30 },
+  { month: "2026-12", kwh: 200, cost: 28, days_with_data: 27, days: 31 },
+];
+card._data.month = { start: "2026-12-01", end: "2026-12-27", kwh: 200, last_month_kwh: 220, last_year_kwh: 180 };
+card._data.cycle = { ...card._data.cycle, kwh: 563.5, last_year_kwh: 500 };
+card._data.typical = { weekday: Array.from({ length: 24 }, () => 0.4), weekend: Array.from({ length: 24 }, (_, h) => (h < 3 ? null : 0.6)) };
+card._render();
+ok(!el.months.hidden && el.months.innerHTML.includes("This month 200 kWh") && el.months.innerHTML.includes("▼9%</span> vs last month") && el.months.innerHTML.includes("▲11%</span> vs last year"), "months header");
+ok(el.months.innerHTML.includes("300 kWh a year before") === false && el.months.innerHTML.includes("27 of 31 days"), "partial month, no year-before for it");
+ok(el.months.innerHTML.includes("December 2026") && el.months.innerHTML.includes("November 2026: 250 kWh"), "month titles");
+ok(el.tiles.innerHTML.includes("+13% vs last year"), "cycle against last year");
+card._data.cycle = { ...card._data.cycle, kwh: 500 };
+card._render();
+ok(el.tiles.innerHTML.includes("same as last year"), "cycle same as last year");
+ok(el.hourly.innerHTML.includes('class="typ"') && el.hourly.innerHTML.includes("typical weekend"), "typical weekend on a Sunday");
+card._day = "2026-12-26";
+card._render();
+ok(el.hourly.innerHTML.includes("typical weekend"), "Saturday");
+card._data.hours["2026-12-24"] = card._data.hours["2026-12-26"];
+card._day = "2026-12-24";
+card._render();
+ok(el.hourly.innerHTML.includes("typical weekday"), "a Thursday");
+card._config = { ...card._config, show_typical: false, show_months: false };
+card._render();
+ok(!el.hourly.innerHTML.includes('class="typ"') && el.months.hidden, "typical and months turned off");
+card._config = { ...card._config, show_months: true };
+card._data.months = [card._data.months[3]];
+card._data.month = { kwh: 200 };
+card._render();
+ok(el.months.hidden, "one month: no chart");
+card._day = "2026-12-27";
+card._render();
 ok(el.tiles.innerHTML.includes("Projected") && el.tiles.innerHTML.includes(">760 <small>"), "projection");
 ok((el.daily.innerHTML.match(/class="b/g) || []).length === 7, "7 days in the daily chart");
 ok(el.hourly.innerHTML.includes("Sunday, December 27") && (el.hourly.innerHTML.match(/class="b"/g) || []).length === 24, "the picked day's 24 hours");
