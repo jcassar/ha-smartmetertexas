@@ -30,6 +30,8 @@ come from it. `tools/gen_logo.py` draws the icon and the banners, and writes the
   changed (`statistics.py`, external statistics with running sums from the history).
 - `tariff.py` prices each hour like the bill (energy with off-peak hours, delivery, monthly charges, taxes) and
   each cycle's credit or minimum fee; `usage.py` settles them on finished cycles and lists the charges.
+- `usage.py` also works out the always-on load and the unusual-use check; `binary_sensor.py` shows it, and the
+  coordinator raises the Repairs notice when the data stops. `blueprints/` has the notification blueprint.
 - `weather.py` reads the outdoor temperature from a sensor's statistics or from Open-Meteo at a zone.
 - `websocket.py`: `smartmetertexas/entries` for the editor, `smartmetertexas/subscribe` for the card.
 - `frontend.py` serves `frontend/smartmetertexas-card.js` without caching and adds it to every dashboard.

@@ -79,6 +79,12 @@ Optional, in the **Outdoor temperature** section:
 
 The card draws it over its charts, and the cycle sensors get the heating and cooling degree days (base 65 °F).
 
+## Alerts
+
+The **Alerts** section sets how far above the typical day a day, an hour or the always-on load must go for
+*Unusual use* to turn on, and after how many days without new data Repairs shows a notice. See
+[unusual use](entities.md#unusual-use-binary-sensor).
+
 ## Change the plan or the cycle
 
 The integration's **Configure** button: the cycle's first day, the history's length and the plan. New prices count

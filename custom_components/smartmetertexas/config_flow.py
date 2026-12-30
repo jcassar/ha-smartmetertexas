@@ -35,6 +35,14 @@ from homeassistant.helpers.selector import (
 
 from .api import MeterInfo, SmtAuthError, SmtClient, SmtConnectionError, SmtError, SmtRateLimitError
 from .const import (
+    CONF_ALERT_DAY_KWH,
+    CONF_ALERT_HOUR_KWH,
+    CONF_ALERT_PERCENT,
+    CONF_STALE_DAYS,
+    DEFAULT_ALERT_DAY_KWH,
+    DEFAULT_ALERT_HOUR_KWH,
+    DEFAULT_ALERT_PERCENT,
+    DEFAULT_STALE_DAYS,
     CONF_BACKFILL_DAYS,
     CONF_BASE_CHARGE,
     CONF_CREDIT,
@@ -136,6 +144,25 @@ def options_schema(current: Mapping[str, Any], currency: str, *, reprice: bool) 
         ),
         {"collapsed": not (flat.get(CONF_WEATHER_ZONE) or flat.get(CONF_TEMPERATURE_ENTITY))},
     )
+    fields[vol.Required("alerts")] = section(
+        vol.Schema(
+            {
+                vol.Required(CONF_ALERT_PERCENT, default=flat.get(CONF_ALERT_PERCENT, DEFAULT_ALERT_PERCENT)): NumberSelector(
+                    NumberSelectorConfig(min=10, max=500, step=5, mode=NumberSelectorMode.BOX, unit_of_measurement="%")
+                ),
+                vol.Required(CONF_ALERT_DAY_KWH, default=flat.get(CONF_ALERT_DAY_KWH, DEFAULT_ALERT_DAY_KWH)): NumberSelector(
+                    NumberSelectorConfig(min=0, max=500, step=0.5, mode=NumberSelectorMode.BOX, unit_of_measurement="kWh")
+                ),
+                vol.Required(CONF_ALERT_HOUR_KWH, default=flat.get(CONF_ALERT_HOUR_KWH, DEFAULT_ALERT_HOUR_KWH)): NumberSelector(
+                    NumberSelectorConfig(min=0, max=100, step=0.1, mode=NumberSelectorMode.BOX, unit_of_measurement="kWh")
+                ),
+                vol.Required(CONF_STALE_DAYS, default=flat.get(CONF_STALE_DAYS, DEFAULT_STALE_DAYS)): NumberSelector(
+                    NumberSelectorConfig(min=0, max=30, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="days")
+                ),
+            }
+        ),
+        {"collapsed": True},
+    )
     if reprice:
         fields[vol.Optional(CONF_REPRICE, default=False)] = BooleanSelector()
     return vol.Schema(fields)
@@ -159,6 +186,14 @@ def clean_options(user_input: Mapping[str, Any]) -> dict[str, Any]:
         CONF_CYCLE_DAY: int(flat[CONF_CYCLE_DAY]),
         CONF_BACKFILL_DAYS: int(flat[CONF_BACKFILL_DAYS]),
     }
+    for key, default in (
+        (CONF_ALERT_PERCENT, DEFAULT_ALERT_PERCENT),
+        (CONF_ALERT_DAY_KWH, DEFAULT_ALERT_DAY_KWH),
+        (CONF_ALERT_HOUR_KWH, DEFAULT_ALERT_HOUR_KWH),
+        (CONF_STALE_DAYS, DEFAULT_STALE_DAYS),
+    ):
+        value = float(flat.get(key, default))
+        out[key] = int(value) if key in (CONF_STALE_DAYS, CONF_ALERT_PERCENT) else round(value, 2)
     for key in (CONF_WEATHER_ZONE, CONF_TEMPERATURE_ENTITY):
         if flat.get(key):
             out[key] = str(flat[key])

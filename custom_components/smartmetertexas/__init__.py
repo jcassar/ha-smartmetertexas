@@ -10,7 +10,7 @@ from __future__ import annotations
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
@@ -22,7 +22,7 @@ from .frontend import async_register_frontend
 from .statistics import async_clear_statistics
 from .websocket import async_register_websocket
 
-PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 REPRICE = f"{DOMAIN}_reprice"  # hass.data: the entries whose next setup applies the rate to the whole history
 
@@ -64,5 +64,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmtConfigEntry) -> bool
 async def async_remove_entry(hass: HomeAssistant, entry: SmtConfigEntry) -> None:
     """Deletes the usage history and the statistics with the entry."""
     await Store(hass, STORAGE_VERSION, storage_key(entry.entry_id)).async_remove()
+    ir.async_delete_issue(hass, DOMAIN, f"stale_data_{entry.entry_id}")
     if "recorder" in hass.config.components:
         async_clear_statistics(hass, entry.data[CONF_ESIID])

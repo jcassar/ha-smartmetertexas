@@ -20,7 +20,8 @@ The **Smart Meter Texas** card comes with the integration: no resource to add. E
   as a dashed line.
 - **Months**: the last 13 calendar months (this one lighter while it runs), and this month against the same days
   of last month and of last year. The billing cycle's tile says how it compares with the same days last year.
-- The footer: how recent the data is, the meter's latest reading, and how much history is still being read.
+- **Unusual use**: a warning under the title when the latest complete day was unusual, with what was high.
+- The footer: how recent the data is, the meter's latest reading, the always-on load, and how much history is still being read.
 
 ## Options
 
@@ -36,6 +37,7 @@ show_cost: true      # optional: the costs (when the integration has prices)
 show_temperature: true # optional: the outdoor temperature (when the integration has one)
 show_typical: true   # optional: the typical weekday or weekend over the hours
 show_months: true    # optional: the last 13 months
+show_alerts: true    # optional: the unusual-use warning
 ```
 
 ## A dashboard of its own

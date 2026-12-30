@@ -1,5 +1,8 @@
 {
   "entity": {
+    "binary_sensor": {
+      "unusual_use": { "default": "mdi:home-alert-outline", "state": { "off": "mdi:home-outline" } }
+    },
     "button": {
       "read_meter": { "default": "mdi:meter-electric-outline" }
     },
@@ -21,6 +24,7 @@
       "last_cycle_energy": { "default": "mdi:calendar-month-outline" },
       "last_cycle_cost": { "default": "mdi:receipt-text-outline" },
       "average_price": { "default": "mdi:currency-usd" },
+      "baseload": { "default": "mdi:power-plug-outline" },
       "meter_reading": { "default": "mdi:meter-electric" },
       "data_through": { "default": "mdi:clock-check-outline" }
     }

@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Cassar & Son Industries L.L.C. SPDX-License-Identifier: GPL-3.0-or-later
+blueprint:
+  name: Smart Meter Texas - tell me about unusual use
+  description: >-
+    Sends a phone notification when a property's Unusual use turns on: the latest complete day, one of its hours,
+    or the always-on load was well above the property's typical day. Smart Meter Texas posts each day about a day
+    later, so the notification is about yesterday.
+  domain: automation
+  source_url: https://github.com/jcassar/ha-smartmetertexas/blob/main/blueprints/automation/smartmetertexas/unusual_use_notify.yaml
+  input:
+    unusual:
+      name: Unusual use
+      description: The property's Unusual use sensor.
+      selector:
+        entity:
+          filter:
+            - integration: smartmetertexas
+              domain: binary_sensor
+    phone:
+      name: Phone
+      description: The Home Assistant app to notify.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+triggers:
+  - trigger: state
+    entity_id: !input unusual
+    to: "on"
+
+variables:
+  unusual: !input unusual
+  name: "{{ state_attr(unusual, 'friendly_name') | replace(' Unusual use', '') }}"
+  reasons: "{{ state_attr(unusual, 'reasons') or [] }}"
+  hours: "{{ state_attr(unusual, 'high_hours') or [] }}"
+  message: >-
+    {% set parts = [] %}
+    {% if 'day' in reasons %}{% set parts = parts + [state_attr(unusual, 'kwh') ~ ' kWh (typical ' ~ state_attr(unusual, 'typical_kwh') ~ ')'] %}{% endif %}
+    {% if 'hours' in reasons and hours %}{% set parts = parts + ['high from ' ~ hours[0].hour ~ ':00 to ' ~ (hours[-1].hour + 1) ~ ':00'] %}{% endif %}
+    {% if 'baseload_up' in reasons %}{% set parts = parts + ['always-on load up to ' ~ state_attr(unusual, 'baseload_watts') ~ ' W'] %}{% endif %}
+    {% if 'baseload_down' in reasons %}{% set parts = parts + ['always-on load down to ' ~ state_attr(unusual, 'baseload_watts') ~ ' W'] %}{% endif %}
+    {{ state_attr(unusual, 'date') }}: {{ parts | join(', ') }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input phone
+    title: "{{ name }}: unusual use"
+    message: "{{ message }}"

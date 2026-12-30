@@ -10,18 +10,27 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .api import MeterRead, SmtAuthError, SmtClient, SmtConnectionError, SmtError
 from .const import (
+    CONF_ALERT_DAY_KWH,
+    CONF_ALERT_HOUR_KWH,
+    CONF_ALERT_PERCENT,
+    CONF_STALE_DAYS,
+    DEFAULT_ALERT_DAY_KWH,
+    DEFAULT_ALERT_HOUR_KWH,
+    DEFAULT_ALERT_PERCENT,
+    DEFAULT_STALE_DAYS,
     CONF_TEMPERATURE_ENTITY,
     CONF_WEATHER_ZONE,
     WEATHER_DAYS,
@@ -47,7 +56,7 @@ from .const import (
 from .statistics import async_import_statistics
 from .tariff import Tariff
 from .weather import WeatherError, async_temperatures
-from .usage import UsageHistory
+from .usage import AlertSettings, UsageHistory
 
 
 @dataclass
@@ -96,6 +105,12 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
         self.tariff = Tariff.from_options(options)
         self.temperature_entity: str | None = options.get(CONF_TEMPERATURE_ENTITY) or None
         self.weather_zone: str | None = options.get(CONF_WEATHER_ZONE) or None
+        self.alerts = AlertSettings(
+            percent=float(options.get(CONF_ALERT_PERCENT, DEFAULT_ALERT_PERCENT)),
+            day_kwh=float(options.get(CONF_ALERT_DAY_KWH, DEFAULT_ALERT_DAY_KWH)),
+            hour_kwh=float(options.get(CONF_ALERT_HOUR_KWH, DEFAULT_ALERT_HOUR_KWH)),
+        )
+        self.stale_days = int(options.get(CONF_STALE_DAYS, DEFAULT_STALE_DAYS))
         self.cycle_day = int(options.get(CONF_CYCLE_DAY, DEFAULT_CYCLE_DAY))
         self.backfill_days = int(options.get(CONF_BACKFILL_DAYS, DEFAULT_BACKFILL_DAYS))
         self.store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
@@ -179,15 +194,43 @@ class SmtCoordinator(DataUpdateCoordinator[SmtData]):
             LOGGER.debug("No latest meter read: %s", err)
 
         pending = len(self.history.days_to_fetch(today, self.backfill_days, now, 10_000))
+        summary = self.history.summary(
+            self.cycle_day, self.priced, self.hass.config.units.temperature_unit, self.alerts
+        )
+        self._check_stale(summary.get("latest_day"), today)
         if pending and fetched and error is None:
             LOGGER.debug("%s days read, %s still to read", fetched, pending)
         return SmtData(
-            summary=self.history.summary(self.cycle_day, self.priced, self.hass.config.units.temperature_unit),
+            summary=summary,
             meter_read=meter_read,
             updated=now,
             fetched_days=fetched,
             pending_days=pending,
         )
+
+    @property
+    def stale_issue_id(self) -> str:
+        return f"stale_data_{self.config_entry.entry_id}"
+
+    def _check_stale(self, latest: str | None, today: date) -> None:
+        """A repair issue while Smart Meter Texas has posted nothing new for more than stale_days (0: never), gone
+        as soon as a day comes. Before the first day is read there is nothing to compare."""
+        if not self.stale_days or latest is None:
+            ir.async_delete_issue(self.hass, DOMAIN, self.stale_issue_id)
+            return
+        age = (today - date.fromisoformat(latest)).days
+        if age > self.stale_days:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self.stale_issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="stale_data",
+                translation_placeholders={"name": self.site, "days": str(age), "latest": latest},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, self.stale_issue_id)
 
     async def _async_weather(self, now: datetime) -> None:
         """Reads the outdoor temperatures again every few hours, when a sensor or a zone is picked."""

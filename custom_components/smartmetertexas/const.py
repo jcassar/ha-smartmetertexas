@@ -44,6 +44,17 @@ CONF_CYCLE_DAY = "cycle_day"  # the day of the month the billing cycle starts
 CONF_BACKFILL_DAYS = "backfill_days"  # how far back the history goes
 CONF_WEATHER_ZONE = "weather_zone"  # Open-Meteo's temperatures at this zone
 CONF_TEMPERATURE_ENTITY = "temperature_entity"  # or an outdoor temperature sensor's statistics
+CONF_ALERT_PERCENT = "alert_percent"  # unusual: this much above the typical ...
+CONF_ALERT_DAY_KWH = "alert_day_kwh"  # ... and at least this many kWh more in the day
+CONF_ALERT_HOUR_KWH = "alert_hour_kwh"  # ... or in an hour
+CONF_STALE_DAYS = "stale_days"  # a repair issue when Smart Meter Texas has posted nothing for this many days
+DEFAULT_ALERT_PERCENT = 50
+DEFAULT_ALERT_DAY_KWH = 3.0
+DEFAULT_ALERT_HOUR_KWH = 1.0
+DEFAULT_STALE_DAYS = 3
+ALERT_KEYS = (CONF_ALERT_PERCENT, CONF_ALERT_DAY_KWH, CONF_ALERT_HOUR_KWH, CONF_STALE_DAYS)
+BASELOAD_DAYS = 7  # the always-on load: the median of each day's lowest hour over this many days
+BASELOAD_MIN_CHANGE_W = 50  # a change of the always-on load smaller than this is not unusual
 CONF_REPRICE = "reprice_history"  # not kept: apply a new rate to the history already imported
 
 DEFAULT_ENERGY_RATE = 0.0

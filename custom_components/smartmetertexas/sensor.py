@@ -21,7 +21,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfEnergy
+from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -71,6 +71,13 @@ def _latest_attrs(data: SmtData) -> dict[str, Any]:
 def _data_through(data: SmtData) -> datetime | None:
     value = data.summary.get("data_through")
     return dt_util.parse_datetime(value) if value else None
+
+
+def _baseload_attrs(data: SmtData) -> dict[str, Any]:
+    value = data.summary.get("baseload")
+    if not isinstance(value, dict):
+        return {}
+    return {k: value.get(k) for k in ("previous_watts", "change_percent", "days")}
 
 
 def _meter_reading(data: SmtData) -> float | None:
@@ -145,6 +152,15 @@ SENSORS: tuple[SmtSensorDescription, ...] = (
         attrs=_attrs("cycle"),
         cost=True,
         per_kwh=True,
+    ),
+    SmtSensorDescription(
+        key="baseload",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value=_get("baseload", "watts"),
+        attrs=_baseload_attrs,
     ),
     SmtSensorDescription(
         key="meter_reading",

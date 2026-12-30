@@ -57,6 +57,12 @@ heating and cooling degree days, so a high bill and a cold week line up.
 against the same days last year, and the typical weekday or weekend from the last 4 weeks drawn over any day's
 hours, so an odd day stands out.
 
+**🏠 Watch a home you are not at.** *Always-on load* is everything that runs all the time (the fridge, the water
+heater, a pump); *Unusual use* turns on when yesterday, one of its hours, or that load is well above the property's
+typical day: someone in the house, or the heating stuck on. A notice in Repairs when Smart Meter Texas stops
+posting, and a blueprint to get it on your phone.
+[![Open the blueprint in your Home Assistant.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjcassar%2Fha-smartmetertexas%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsmartmetertexas%2Funusual_use_notify.yaml)
+
 **📈 A card.** The weeks, the cycle and the projection; a bar for each day (tap one for its 24 hours); estimated
 reads drawn lighter. It comes with the integration, and its visual editor sets everything. Give its dashboard the
 icon `smartmetertexas:logo` and the sidebar shows the integration's mark.

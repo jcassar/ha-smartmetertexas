@@ -96,6 +96,22 @@
               "weather_zone": "A zone at the property, for example one you made for it in Settings → Areas, labels & zones.",
               "temperature_entity": "Used instead of the zone when picked: its long-term statistics."
             }
+          },
+          "alerts": {
+            "name": "Alerts",
+            "description": "Unusual use turns on when the latest complete day, one of its hours, or the always-on load is well above the typical day for the property (the 4 weeks before, weekdays and weekends apart). Smart Meter Texas posts each day about a day later.",
+            "data": {
+              "alert_percent": "Above the typical by",
+              "alert_day_kwh": "And at least, in the day",
+              "alert_hour_kwh": "Or at least, in an hour",
+              "stale_days": "Warn when no new day for"
+            },
+            "data_description": {
+              "alert_percent": "How far above the typical a day, an hour or the always-on load must be (or below, for the always-on load).",
+              "alert_day_kwh": "So small houses do not alert on a few kWh.",
+              "alert_hour_kwh": "So a kettle does not alert.",
+              "stale_days": "A notice in Settings → Repairs when Smart Meter Texas has posted nothing newer; 0 for never."
+            }
           }
         }
       },
@@ -216,6 +232,22 @@
               "weather_zone": "A zone at the property, for example one you made for it in Settings → Areas, labels & zones.",
               "temperature_entity": "Used instead of the zone when picked: its long-term statistics."
             }
+          },
+          "alerts": {
+            "name": "Alerts",
+            "description": "Unusual use turns on when the latest complete day, one of its hours, or the always-on load is well above the typical day for the property (the 4 weeks before, weekdays and weekends apart). Smart Meter Texas posts each day about a day later.",
+            "data": {
+              "alert_percent": "Above the typical by",
+              "alert_day_kwh": "And at least, in the day",
+              "alert_hour_kwh": "Or at least, in an hour",
+              "stale_days": "Warn when no new day for"
+            },
+            "data_description": {
+              "alert_percent": "How far above the typical a day, an hour or the always-on load must be (or below, for the always-on load).",
+              "alert_day_kwh": "So small houses do not alert on a few kWh.",
+              "alert_hour_kwh": "So a kettle does not alert.",
+              "stale_days": "A notice in Settings → Repairs when Smart Meter Texas has posted nothing newer; 0 for never."
+            }
           }
         }
       }
@@ -284,6 +316,14 @@
       },
       "last_month_cost": {
         "name": "Last month cost"
+      },
+      "baseload": {
+        "name": "Always-on load"
+      }
+    },
+    "binary_sensor": {
+      "unusual_use": {
+        "name": "Unusual use"
       }
     }
   },
@@ -305,6 +345,12 @@
     },
     "read_too_soon": {
       "message": "The meter was read less than 30 minutes ago (Smart Meter Texas allows 2 reads an hour). Try again in {minutes} minutes."
+    }
+  },
+  "issues": {
+    "stale_data": {
+      "title": "{name}: no new usage from Smart Meter Texas",
+      "description": "Smart Meter Texas has posted nothing for {name} since {latest} ({days} days). It usually posts each day a day later; when it is this late, the utility has not sent the meter's reads yet, or the meter is not communicating. Check the usage on www.smartmetertexas.com. This notice goes away when a new day comes."
     }
   }
 }

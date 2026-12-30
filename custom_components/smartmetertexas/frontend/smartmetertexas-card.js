@@ -11,6 +11,7 @@
  *   show_temperature: true # optional: the outdoor temperature over the charts (when the integration has it)
  *   show_typical: true    # optional: the typical weekday or weekend over the hours (last 4 weeks)
  *   show_months: true     # optional: the last 13 months, this month against last month and last year
+ *   show_alerts: true     # optional: a warning when the latest complete day was unusual
  *   show_cost: true       # optional: the costs (when the integration has prices)
  *
  * Everything can be set in the card's visual editor (smartmetertexas-card-editor, below); YAML works as well.
@@ -159,6 +160,7 @@ class SmartMeterTexasCard extends HTMLElement {
       show_temperature: config.show_temperature !== false,
       show_typical: config.show_typical !== false,
       show_months: config.show_months !== false,
+      show_alerts: config.show_alerts !== false,
       show_cost: config.show_cost !== false,
     };
     if (previous && previous.entry !== config.entry) this._resubscribe();
@@ -243,6 +245,7 @@ class SmartMeterTexasCard extends HTMLElement {
         .head .title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .head svg.logo { width: 28px; height: 28px; flex: none; }
         .error { margin: 8px 16px; padding: 8px 12px; border-radius: 8px; background: rgba(var(--rgb-error-color, 219, 68, 55), 0.12); color: var(--error-color, #db4437); font-size: 0.9rem; }
+        .alert { margin: 8px 16px 0; padding: 8px 12px; border-radius: 8px; background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.14); font-size: 0.85rem; }
         .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; padding: 8px 16px; }
         .tile { border: 1px solid var(--divider-color); border-radius: 10px; padding: 8px 10px; min-width: 0; }
         .tile .l { font-size: 0.8rem; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -274,6 +277,7 @@ class SmartMeterTexasCard extends HTMLElement {
       <ha-card>
         <div class="head"></div>
         <div class="error" hidden></div>
+        <div class="alert" hidden></div>
         <div class="tiles" hidden></div>
         <div class="daily" hidden></div>
         <div class="hourly" hidden></div>
@@ -287,6 +291,7 @@ class SmartMeterTexasCard extends HTMLElement {
       daily: root.querySelector(".daily"),
       hourly: root.querySelector(".hourly"),
       months: root.querySelector(".months"),
+      alert: root.querySelector(".alert"),
       foot: root.querySelector(".foot"),
     };
     root.addEventListener("click", (ev) => {
@@ -312,7 +317,7 @@ class SmartMeterTexasCard extends HTMLElement {
     el.error.textContent = error;
     el.error.hidden = !error;
     if (!data) {
-      el.tiles.hidden = el.daily.hidden = el.hourly.hidden = el.months.hidden = true;
+      el.tiles.hidden = el.daily.hidden = el.hourly.hidden = el.months.hidden = el.alert.hidden = true;
       el.foot.textContent = this._error ? "" : "Loading…";
       return;
     }
@@ -323,11 +328,33 @@ class SmartMeterTexasCard extends HTMLElement {
       el.foot.textContent = this._footer();
       return;
     }
+    this._renderAlert();
     this._renderTiles();
     this._renderDaily();
     this._renderHourly();
     this._renderMonths();
     el.foot.textContent = this._footer();
+  }
+
+  // The unusual-use warning: what was high on the latest complete day, against the typical day.
+  _renderAlert() {
+    const el = this._el;
+    const u = this._data.unusual;
+    el.alert.hidden = !this._config.show_alerts || !u?.is_unusual;
+    if (el.alert.hidden) return;
+    const date = smtDate(u.date);
+    const when = date ? date.toLocaleDateString(this._locale(), { weekday: "short", month: "short", day: "numeric" }) : u.date;
+    const parts = [];
+    if (u.reasons.includes("day")) parts.push(`${this._kwh(u.kwh)} kWh, typical ${this._kwh(u.typical_kwh)}`);
+    if (u.reasons.includes("hours") && u.high_hours?.length) {
+      const first = u.high_hours[0].hour;
+      const last = u.high_hours[u.high_hours.length - 1].hour;
+      parts.push(`high ${first === last ? smtHourLabel(first) : `${smtHourLabel(first)}–${smtHourLabel((last + 1) % 24)}`}`);
+    }
+    const b = this._data.baseload || {};
+    if (u.reasons.includes("baseload_up")) parts.push(`always-on load up ${b.change_percent}% (${b.watts} W)`);
+    if (u.reasons.includes("baseload_down")) parts.push(`always-on load down ${Math.abs(b.change_percent)}% (${b.watts} W)`);
+    el.alert.textContent = `⚠ Unusual use on ${when}: ${parts.join(" · ")}`;
   }
 
   // The last 13 calendar months, this month against the same days last month and last year.
@@ -529,6 +556,10 @@ class SmartMeterTexasCard extends HTMLElement {
     if (d.meter_reading) {
       parts.push(`Meter ${Number(d.meter_reading).toLocaleString(this._locale(), { maximumFractionDigits: 0 })} kWh${d.meter_read_at ? ` (${this._ago(d.meter_read_at)})` : ""}`);
     }
+    if (d.baseload?.watts != null) {
+      const b = d.baseload;
+      parts.push(`Always on ${Number(b.watts).toLocaleString(this._locale())} W${b.change_percent ? ` (${b.change_percent > 0 ? "+" : "−"}${Math.abs(b.change_percent)}% on the week before)` : ""}`);
+    }
     if (d.pending_days) parts.push(`Reading the history: ${d.pending_days} days to go`);
     parts.push("Smart Meter Texas");
     return parts.join(" · ");
@@ -563,6 +594,7 @@ const SMT_LABELS = {
   show_temperature: "Show the outdoor temperature",
   show_typical: "Show the typical day on the hours",
   show_months: "Show the months",
+  show_alerts: "Show unusual use",
 };
 const SMT_HELPERS = {
   title: "Empty for the meter's name.",
@@ -618,6 +650,7 @@ class SmartMeterTexasCardEditor extends HTMLElement {
           { name: "show_temperature", selector: { boolean: {} } },
           { name: "show_typical", selector: { boolean: {} } },
           { name: "show_months", selector: { boolean: {} } },
+          { name: "show_alerts", selector: { boolean: {} } },
         ],
       },
     );
@@ -650,13 +683,14 @@ class SmartMeterTexasCardEditor extends HTMLElement {
       show_temperature: c.show_temperature !== false,
       show_typical: c.show_typical !== false,
       show_months: c.show_months !== false,
+      show_alerts: c.show_alerts !== false,
     };
   }
 
   _changed(value) {
     const config = { ...this._config, ...value };
     // Defaults are left out, so the YAML stays short.
-    for (const key of ["show_summary", "show_daily", "show_hourly", "show_cost", "show_temperature", "show_typical", "show_months"]) {
+    for (const key of ["show_summary", "show_daily", "show_hourly", "show_cost", "show_temperature", "show_typical", "show_months", "show_alerts"]) {
       if (config[key] !== false) delete config[key];
     }
     if (!value.entry || (this._entries || []).length < 2) delete config.entry;

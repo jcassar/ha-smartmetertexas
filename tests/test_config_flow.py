@@ -43,6 +43,7 @@ RATES = {
     "off_peak": {},
     "usage": {},
     "weather": {},
+    "alerts": {},
 }
 
 
@@ -68,7 +69,7 @@ async def test_full_flow(hass: HomeAssistant, smt: FakeSmt) -> None:
         CONF_USERNAME: USERNAME, CONF_PASSWORD: PASSWORD, CONF_ESIID: ESIID, CONF_METER: METER, CONF_NAME: NAME
     }
     assert result["options"][CONF_ENERGY_RATE] == 0.143 and result["options"][CONF_CYCLE_DAY] == 5
-    assert "plan" not in result["options"] and len(result["options"]) == 15  # flat: 2 + the plan's 13
+    assert "plan" not in result["options"] and len(result["options"]) == 19  # flat: 2 + the plan's 13 + 4 alerts
     assert result["result"].unique_id == ESIID
 
     # The only meter is set up: nothing left.
@@ -178,6 +179,7 @@ async def test_options(hass: HomeAssistant, smt: FakeSmt, setup_integration: Moc
             "off_peak": {},
             "usage": {},
             "weather": {"weather_zone": "zone.home"},
+            "alerts": {"alert_percent": 80, "alert_day_kwh": 5, "alert_hour_kwh": 1.5, "stale_days": 4},
             CONF_REPRICE: True,
         },
     )
@@ -186,6 +188,8 @@ async def test_options(hass: HomeAssistant, smt: FakeSmt, setup_integration: Moc
     assert entry.options[CONF_OFFPEAK_START] == 0 and entry.options[CONF_OFFPEAK_WEEKENDS] is False
     assert CONF_REPRICE not in entry.options and entry.options["weather_zone"] == "zone.home"
     assert "temperature_entity" not in entry.options
+    assert entry.options["alert_percent"] == 80 and entry.options["stale_days"] == 4
+    assert entry.runtime_data.coordinator.alerts.day_kwh == 5
     coordinator = entry.runtime_data.coordinator
     assert coordinator.tariff.energy_rate == 0.2
     # Repriced: every day already read costs the new prices, with the monthly charges' daily shares.
@@ -205,8 +209,13 @@ def _sectioned(options: dict) -> dict:
     from custom_components.smartmetertexas.config_flow import SECTIONS
 
     weather = ("weather_zone", "temperature_entity")
-    out = {k: v for k, v in options.items() if k not in weather and not any(k in keys for _, _, keys in SECTIONS)}
+    alerts = ("alert_percent", "alert_day_kwh", "alert_hour_kwh", "stale_days")
+    out = {
+        k: v for k, v in options.items()
+        if k not in weather + alerts and not any(k in keys for _, _, keys in SECTIONS)
+    }
     for name, _, keys in SECTIONS:
         out[name] = {k: options[k] for k in keys if k in options}
     out["weather"] = {k: options[k] for k in weather if k in options}
+    out["alerts"] = {k: options[k] for k in alerts if k in options}
     return out

@@ -29,6 +29,7 @@ old. Deleting the integration deletes them.
 | Last month energy, Last month cost | kWh, $ | `month`, `days`, `days_with_data` |
 | Last cycle energy, Last cycle cost | kWh, $ | `start`, `end`, `days`, `days_with_data`, `complete`; the cost's charges as the bill lists them: `energy_charge`, `base_charge`, `delivery_charges`, `credit_or_fee`, `taxes_and_fees`, `total` |
 | Average price | $/kWh | the projected cycle cost ÷ its projected kWh, like the EFL's average price |
+| Always-on load | W | `previous_watts` (the week before), `change_percent`, `days`: the median of each day's lowest hour over the last 7 complete days |
 | Meter reading | kWh | `read_at`: the meter's register at its latest on-demand read |
 | Data through (diagnostic) | timestamp | `first_day`, `days`, `days_to_read` |
 
@@ -36,6 +37,28 @@ The cost sensors exist only with prices. The charges listed in the attributes us
 cost itself keeps what each day cost when it was read, so the two differ only after a change of prices. The weeks, the cycle and the projection stop at the
 latest day Smart Meter Texas has, like your provider's reports; the projection, like theirs, leaves out taxes and
 fees you did not put in the rate.
+
+## Unusual use (binary sensor)
+
+On when the latest complete day was unusual for the property, against the typical day of its kind (weekday or
+weekend: each hour's average over the 4 weeks before it):
+
+- the day used more than the typical day by the **Alerts** setting's percentage (50 % by default) and by at least
+  its kWh (3 by default);
+- an hour did, by the percentage and at least its hour kWh (1 by default);
+- the always-on load moved up or down by the percentage, and by at least 50 W.
+
+Attributes: `date`, `reasons` (`day`, `hours`, `baseload_up`, `baseload_down`), `kwh`, `typical_kwh`, `high_hours`
+(each with `hour`, `kwh`, `typical_kwh`), `compared_days`, `baseload_watts`, `baseload_change_percent`. Unknown
+until there are 3 days of the same kind to compare. Smart Meter Texas posts a day about a day later, so it tells
+about yesterday.
+
+**Get it on your phone:** [import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fjcassar%2Fha-smartmetertexas%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsmartmetertexas%2Funusual_use_notify.yaml), pick the property's *Unusual use* and your phone.
+
+## Repairs
+
+A notice in Settings → Repairs when Smart Meter Texas has posted nothing newer than the **Alerts** setting's days
+(3 by default; 0 for never). It goes away by itself when a day comes.
 
 ## Button
 

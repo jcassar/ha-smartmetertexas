@@ -18,7 +18,12 @@ from .api import DayReads, Interval
 from .tariff import Tariff
 from .const import (
     CARD_DAYS,
+    BASELOAD_DAYS,
+    BASELOAD_MIN_CHANGE_W,
     CARD_HOURLY_DAYS,
+    DEFAULT_ALERT_DAY_KWH,
+    DEFAULT_ALERT_HOUR_KWH,
+    DEFAULT_ALERT_PERCENT,
     DEGREE_DAY_BASE_C,
     MONTHS_SHOWN,
     TYPICAL_DAYS,
@@ -31,6 +36,15 @@ from .const import (
 )
 
 HOUR = timedelta(hours=1)
+
+
+@dataclass(frozen=True)
+class AlertSettings:
+    """When a day is unusual: this many percent above the typical, and at least so many kWh more."""
+
+    percent: float = DEFAULT_ALERT_PERCENT
+    day_kwh: float = DEFAULT_ALERT_DAY_KWH
+    hour_kwh: float = DEFAULT_ALERT_HOUR_KWH
 
 
 def local_day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -473,7 +487,96 @@ class UsageHistory:
             "typical": typical,
         }
 
-    def summary(self, cycle_day: int, priced: bool, temp_unit: str = "°C") -> dict[str, Any]:
+    def _day_hours(self, d: date) -> list[float | None]:
+        """A day's kWh by local hour (24 slots; the repeated hour of the fall-back day adds to its slot)."""
+        out: list[float | None] = [None] * 24
+        t, end = local_day_bounds(d)
+        while t < end:
+            h = self.hours.get(int(t.timestamp()))
+            if h is not None:
+                slot = t.astimezone(SMT_TZ).hour
+                out[slot] = (out[slot] or 0.0) + h.kwh
+            t += HOUR
+        return out
+
+    def _baseload(self, days: list[date]) -> float | None:
+        """The always-on load (W): the median of the days' lowest hour."""
+        lows = sorted(min(v for v in self._day_hours(d) if v is not None) for d in days)
+        if not lows:
+            return None
+        mid = len(lows) // 2
+        kwh = lows[mid] if len(lows) % 2 else (lows[mid - 1] + lows[mid]) / 2
+        return round(kwh * 1000)
+
+    def _alerts(self, daily: dict[date, Hour], latest: date, settings: AlertSettings) -> dict[str, Any]:
+        """The always-on load, and whether the latest complete day was unusual against the typical day of its kind
+        (weekday or weekend, each hour's average over the 4 weeks before it), with the reasons."""
+        complete = sorted(
+            (d for d in daily if daily[d].reads >= expected_intervals(d) and d >= latest - timedelta(days=60)),
+            reverse=True,
+        )
+        if not complete:
+            return {"baseload": None, "unusual": None}
+        day = complete[0]
+        recent, before = complete[:BASELOAD_DAYS], complete[BASELOAD_DAYS : 2 * BASELOAD_DAYS]
+        baseload = self._baseload(recent)
+        previous = self._baseload(before) if len(before) == BASELOAD_DAYS else None
+        baseload_info = {
+            "watts": baseload,
+            "previous_watts": previous,
+            "change_percent": round((baseload - previous) / previous * 100) if baseload is not None and previous else None,
+            "days": len(recent),
+        }
+
+        weekend = day.weekday() >= 5
+        same_kind = [
+            d for d in complete[1:]
+            if (d.weekday() >= 5) == weekend and d >= day - timedelta(days=TYPICAL_DAYS)
+        ]
+        if len(same_kind) < 3:
+            return {"baseload": baseload_info, "unusual": None}
+        rows = [self._day_hours(d) for d in same_kind]
+        typical_hours = [
+            sum(r[i] for r in rows if r[i] is not None) / max(1, sum(1 for r in rows if r[i] is not None))
+            for i in range(24)
+        ]
+        typical_day = sum(daily[d].kwh for d in same_kind) / len(same_kind)
+        factor = 1 + settings.percent / 100
+        reasons: list[str] = []
+        day_kwh = daily[day].kwh
+        if day_kwh > typical_day * factor and day_kwh - typical_day >= settings.day_kwh:
+            reasons.append("day")
+        hours = self._day_hours(day)
+        high_hours = [
+            {"hour": i, "kwh": round(v, 2), "typical_kwh": round(typical_hours[i], 2)}
+            for i, v in enumerate(hours)
+            if v is not None and v > typical_hours[i] * factor and v - typical_hours[i] >= settings.hour_kwh
+        ]
+        if high_hours:
+            reasons.append("hours")
+        change = baseload_info["change_percent"]
+        if (
+            change is not None
+            and abs(change) >= settings.percent
+            and abs(baseload - previous) >= BASELOAD_MIN_CHANGE_W  # type: ignore[operator]
+        ):
+            reasons.append("baseload_up" if change > 0 else "baseload_down")
+        return {
+            "baseload": baseload_info,
+            "unusual": {
+                "date": day.isoformat(),
+                "is_unusual": bool(reasons),
+                "reasons": reasons,
+                "kwh": round(day_kwh, 2),
+                "typical_kwh": round(typical_day, 2),
+                "high_hours": high_hours,
+                "compared_days": len(same_kind),
+            },
+        }
+
+    def summary(
+        self, cycle_day: int, priced: bool, temp_unit: str = "°C", alerts: AlertSettings | None = None
+    ) -> dict[str, Any]:
         """The latest day, this week and last week, the billing cycle and its projection, and the card's days and
         hours. Costs are None when no rate is set."""
         daily = self.daily()
@@ -568,6 +671,7 @@ class UsageHistory:
                 t += HOUR
             hours[d.isoformat()] = row
         comparisons = self._comparisons(daily, latest, c_start, cost)
+        comparisons.update(self._alerts(daily, latest, alerts or AlertSettings()))
         last_month = comparisons["months"][-2] if len(comparisons["months"]) > 1 else None
         return {
             **comparisons,
