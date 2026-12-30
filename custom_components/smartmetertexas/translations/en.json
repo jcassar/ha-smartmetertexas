@@ -350,7 +350,7 @@
   "issues": {
     "stale_data": {
       "title": "{name}: no new usage from Smart Meter Texas",
-      "description": "Smart Meter Texas has posted nothing for {name} since {latest} ({days} days). It usually posts each day a day later; when it is this late, the utility has not sent the meter's reads yet, or the meter is not communicating. Check the usage on www.smartmetertexas.com. This notice goes away when a new day comes."
+      "description": "Smart Meter Texas has posted nothing for {name} since {latest} ({days} days). It usually posts each day a day later; when it is this late, the utility has not sent the meter's reads yet, or the meter is not communicating. Check the usage on the Smart Meter Texas website. This notice goes away when a new day comes."
     }
   }
 }

@@ -20,7 +20,7 @@ Signs in to Smart Meter Texas with your own account. No YAML.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](https://github.com/jcassar/ha-smartmetertexas/blob/main/LICENSE)
 
 <p align="center">
-  <img width="560" alt="The Smart Meter Texas card: last week, this week, the billing cycle so far and its projection in kWh and dollars; a bar chart of the last three weeks' daily use, the latest day estimated; and that day's 24 hours." src="https://raw.githubusercontent.com/jcassar/ha-smartmetertexas/main/images/screenshot_card.jpg">
+  <img width="560" alt="The Smart Meter Texas card: the weeks, the billing cycle against last year and its projection, the bill breakdown, the daily use with the outdoor temperature, a day's hours against the typical day, and the last 13 months." src="https://raw.githubusercontent.com/jcassar/ha-smartmetertexas/main/images/screenshot_card.jpg">
 </p>
 <p align="center"><sub>The Smart Meter Texas card. Every number here is made up.</sub></p>
 
