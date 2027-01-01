@@ -37,7 +37,7 @@ variables:
   message: >-
     {% set parts = [] %}
     {% if 'day' in reasons %}{% set parts = parts + [state_attr(unusual, 'kwh') ~ ' kWh (typical ' ~ state_attr(unusual, 'typical_kwh') ~ ')'] %}{% endif %}
-    {% if 'hours' in reasons and hours %}{% set parts = parts + ['high from ' ~ hours[0].hour ~ ':00 to ' ~ (hours[-1].hour + 1) ~ ':00'] %}{% endif %}
+    {% if 'hours' in reasons and hours %}{% set parts = parts + ['high at ' ~ (hours | map(attribute='hour') | map('string') | map('regex_replace', '$', ':00') | join(', '))] %}{% endif %}
     {% if 'baseload_up' in reasons %}{% set parts = parts + ['always-on load up to ' ~ state_attr(unusual, 'baseload_watts') ~ ' W'] %}{% endif %}
     {% if 'baseload_down' in reasons %}{% set parts = parts + ['always-on load down to ' ~ state_attr(unusual, 'baseload_watts') ~ ' W'] %}{% endif %}
     {{ state_attr(unusual, 'date') }}: {{ parts | join(', ') }}

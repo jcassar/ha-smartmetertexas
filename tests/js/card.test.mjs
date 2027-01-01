@@ -155,10 +155,10 @@ ok(el.months.hidden, "one month: no chart");
 card._day = "2026-12-27";
 card._render();
 // Unusual use and the always-on load.
-card._data.unusual = { date: "2026-12-27", is_unusual: true, reasons: ["day", "hours", "baseload_up"], kwh: 44.5, typical_kwh: 24.5, high_hours: [{ hour: 17 }, { hour: 21 }] };
+card._data.unusual = { date: "2026-12-27", is_unusual: true, reasons: ["day", "hours", "baseload_up"], kwh: 44.5, typical_kwh: 24.5, high_hours: [{ hour: 0 }, { hour: 12 }, { hour: 17 }, { hour: 18 }, { hour: 19 }, { hour: 23 }] };
 card._data.baseload = { watts: 1000, change_percent: 100 };
 card._render();
-ok(!el.alert.hidden && el.alert.textContent === "⚠ Unusual use on Sun, Dec 27: 44.5 kWh, typical 24.5 · high 5p–10p · always-on load up 100% (1000 W)", "unusual warning");
+ok(!el.alert.hidden && el.alert.textContent === "⚠ Unusual use on Sun, Dec 27: 44.5 kWh, typical 24.5 · high 12a, 12p, 5p–8p, 11p · always-on load up 100% (1000 W)", "unusual warning");
 ok(el.foot.textContent.includes("Always on 1,000 W (+100% on the week before)"), "always on in the footer");
 card._data.unusual = { ...card._data.unusual, reasons: ["hours", "baseload_down"], high_hours: [{ hour: 3 }] };
 card._data.baseload = { watts: 100, change_percent: -80 };

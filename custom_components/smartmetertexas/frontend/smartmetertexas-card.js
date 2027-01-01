@@ -347,9 +347,14 @@ class SmartMeterTexasCard extends HTMLElement {
     const parts = [];
     if (u.reasons.includes("day")) parts.push(`${this._kwh(u.kwh)} kWh, typical ${this._kwh(u.typical_kwh)}`);
     if (u.reasons.includes("hours") && u.high_hours?.length) {
-      const first = u.high_hours[0].hour;
-      const last = u.high_hours[u.high_hours.length - 1].hour;
-      parts.push(`high ${first === last ? smtHourLabel(first) : `${smtHourLabel(first)}–${smtHourLabel((last + 1) % 24)}`}`);
+      // Back-to-back hours as one span (5p–8p covers 5, 6 and 7 p.m.), the others one by one.
+      const spans = [];
+      for (const { hour } of u.high_hours) {
+        const span = spans[spans.length - 1];
+        if (span && hour === span[1] + 1) span[1] = hour;
+        else spans.push([hour, hour]);
+      }
+      parts.push(`high ${spans.map(([a, b]) => (a === b ? smtHourLabel(a) : `${smtHourLabel(a)}–${smtHourLabel((b + 1) % 24)}`)).join(", ")}`);
     }
     const b = this._data.baseload || {};
     if (u.reasons.includes("baseload_up")) parts.push(`always-on load up ${b.change_percent}% (${b.watts} W)`);
